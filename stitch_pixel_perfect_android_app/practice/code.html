@@ -1,0 +1,280 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Practice — VocabForge</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#16803C',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'easy': '#5B21B6',
+        'on-easy': '#FFFFFF',
+        'easy-container': '#EDE9FE',
+        'on-easy-container': '#4C1D95',
+        'brand-deep': '#2D059A',
+        'brand-bright': '#5D49C8',
+        'light-primary': '#32129E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#4A34B5',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#5F5889',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E5DEFF',
+        'light-on-secondary-container': '#1B1442',
+        'light-tertiary': '#5C2500',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFDBCA',
+        'light-on-tertiary-container': '#331100',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8FF',
+        'light-on-background': '#1C1B22',
+        'light-surface': '#FDF8FF',
+        'light-surface-dim': '#DDD8E3',
+        'light-surface-bright': '#FDF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F2FD',
+        'light-surface-container': '#F1ECF7',
+        'light-surface-container-high': '#EBE6F1',
+        'light-surface-container-highest': '#E5E0EC',
+        'light-on-surface': '#1C1B22',
+        'light-surface-variant': '#E5E0F2',
+        'light-on-surface-variant': '#474553',
+        'light-outline': '#787585',
+        'light-outline-variant': '#C9C4D6',
+        'light-inverse-surface': '#312F38',
+        'light-inverse-on-surface': '#F4EFFA',
+        'light-inverse-primary': '#C8BFFF',
+        'dark-primary': '#C8BFFF',
+        'dark-on-primary': '#2D059A',
+        'dark-primary-container': '#4A34B5',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#C8C0F8',
+        'dark-on-secondary': '#302A58',
+        'dark-secondary-container': '#494373',
+        'dark-on-secondary-container': '#E5DEFF',
+        'dark-tertiary': '#FFB690',
+        'dark-on-tertiary': '#542100',
+        'dark-tertiary-container': '#803600',
+        'dark-on-tertiary-container': '#FFDBCA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#14121A',
+        'dark-on-background': '#E5E0EC',
+        'dark-surface': '#14121A',
+        'dark-surface-dim': '#14121A',
+        'dark-surface-bright': '#3A3841',
+        'dark-surface-container-lowest': '#0E0D15',
+        'dark-surface-container-low': '#1C1B22',
+        'dark-surface-container': '#201F27',
+        'dark-surface-container-high': '#2A2931',
+        'dark-surface-container-highest': '#35343C',
+        'dark-on-surface': '#E5E0EC',
+        'dark-surface-variant': '#474553',
+        'dark-on-surface-variant': '#C9C4D6',
+        'dark-outline': '#928E9F',
+        'dark-outline-variant': '#474553',
+        'dark-inverse-surface': '#E5E0EC',
+        'dark-inverse-on-surface': '#312F38',
+        'dark-inverse-primary': '#5D49C8',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '800' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '250ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full bg-light-surface flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="px-page-margin pt-gutter-xl pb-gutter-md flex items-center justify-between">
+      <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Practice</h1>
+      <a href="../your-progress/YourProgress.html" aria-label="Practice stats" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface">
+        <span class="material-symbols-outlined text-title-md">bar_chart</span>
+      </a>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-gutter-xl flex-1">
+      <!-- Start Flashcard Review Hero Card -->
+      <a href="../flashcard-review/FlashcardReview.html" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="relative overflow-hidden rounded-xl bg-gradient-to-br from-brand-deep to-brand-bright text-light-on-primary-container p-gutter-xl shadow-md flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-end">
+          <div class="w-16 h-16 rounded-lg bg-light-on-primary/15 border border-light-on-primary/20 flex items-center justify-center">
+            <span class="material-symbols-outlined text-light-on-primary" style="font-size: 36px; font-variation-settings: &#39;FILL&#39; 1;">style</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-headline text-headline-sm text-light-on-primary-container" data-design-text-token="headline-sm">Start Flashcard Review</h2>
+            <p class="font-body text-body-sm text-light-inverse-primary" data-design-text-token="body-sm">Review your due cards</p>
+          </div>
+          <span class="w-10 h-10 rounded-full bg-light-on-primary text-light-primary flex items-center justify-center flex-shrink-0">
+            <span class="material-symbols-outlined text-title-md">chevron_right</span>
+          </span>
+        </div>
+      </a>
+
+      <!-- Practice Modes Grid -->
+      <section class="flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Practice Modes</h2>
+
+        <div class="grid grid-cols-3 gap-gutter-md items-stretch">
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">check_circle</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Multiple Choice</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md">keyboard</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Fill in the Blank</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md">headphones</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Listening</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">extension</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Word Matching</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">edit</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Sentence Construction</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">mic</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Pronunciation</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md">link</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Collocations</span>
+          </a>
+
+          <a href="../quiz/Quiz.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full min-w-0 bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant/40 flex flex-col items-center justify-center gap-gutter-sm text-center">
+            <div class="w-11 h-11 rounded-full bg-light-secondary-container text-light-primary-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md">description</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Context Exercises</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Shell -->
+    <nav aria-label="Primary" class="fixed bottom-0 inset-x-0 z-20 bg-light-surface-container-lowest border-t border-light-outline-variant/50 px-gutter-sm py-gutter-sm">
+      <div class="grid grid-cols-5 items-center">
+        <a href="../home/Home.html" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-headline-sm">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+        </a>
+        <a href="../my-words/MyWords.html" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-headline-sm">menu_book</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Words</span>
+        </a>
+        <a href="../practice/Practice.html" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs text-light-primary-container">
+          <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;">hub</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Practice</span>
+        </a>
+        <a href="../your-progress/YourProgress.html" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-headline-sm">bar_chart</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Progress</span>
+        </a>
+        <a href="../profile/Profile.html" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-headline-sm">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+
+</body></html>
