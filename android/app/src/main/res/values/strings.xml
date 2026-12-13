@@ -1,0 +1,46 @@
+<resources>
+    <string name="app_name">VocabForge</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_words">My Words</string>
+    <string name="nav_practice">Practice</string>
+    <string name="nav_progress">Progress</string>
+    <string name="nav_profile">Profile</string>
+
+    <string name="home_title">Today\'s learning</string>
+    <string name="home_subtitle">Your daily vocabulary plan at a glance.</string>
+    <string name="home_due_reviews">Due reviews</string>
+    <string name="home_new_words">New words</string>
+    <string name="home_completed">Completed</string>
+    <string name="home_daily_goal">Daily goal</string>
+    <string name="home_goal_progress">0 of 20 reviews</string>
+    <string name="home_start_learning">Start learning</string>
+    <string name="home_recent_words">Recently added</string>
+    <string name="home_difficult_words">Needs attention</string>
+    <string name="home_empty">No words yet. Your library will appear here after Phase 3.</string>
+
+    <string name="words_title">My Words</string>
+    <string name="words_subtitle">Search, organise and edit your vocabulary.</string>
+    <string name="words_empty_title">Your library is empty</string>
+    <string name="words_empty_body">Adding words arrives in Phase 3, after the local data layer is ready.</string>
+
+    <string name="practice_title">Practice</string>
+    <string name="practice_subtitle">Choose a way to retrieve what you are learning.</string>
+
+    <string name="progress_title">Progress</string>
+    <string name="progress_subtitle">Honest measures of recognition, recall and production.</string>
+    <string name="progress_total">Total words</string>
+    <string name="progress_learning">Learning</string>
+    <string name="progress_mature">Retained</string>
+    <string name="progress_empty">Statistics will populate once reviews begin in Phase 6.</string>
+
+    <string name="profile_title">Profile</string>
+    <string name="profile_subtitle">Goals, accent, reminders, backup and privacy.</string>
+
+    <string name="coming_in_phase">Coming in %1$s</string>
+    <string name="phase_3">Phase 3</string>
+    <string name="phase_6">Phase 6</string>
+    <string name="phase_7">Phase 7</string>
+    <string name="phase_9">Phase 9</string>
+    <string name="phase_10">Phase 10</string>
+</resources>
