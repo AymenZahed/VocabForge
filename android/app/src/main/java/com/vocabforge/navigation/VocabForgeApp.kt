@@ -85,7 +85,6 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
 private val BarHeight = 66.dp
 private val NavPurple = Color(0xFF6D35E8)
@@ -105,7 +104,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
     val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
 
     // Content that is blurred behind both bars.
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
 
     // How far the current screen has scrolled down, used to reveal the top bar.
     val scrolled = remember(currentRoute) { mutableFloatStateOf(0f) }
