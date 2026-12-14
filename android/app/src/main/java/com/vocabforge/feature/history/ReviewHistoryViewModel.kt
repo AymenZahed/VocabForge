@@ -14,6 +14,6 @@ import kotlinx.coroutines.flow.stateIn
 class ReviewHistoryViewModel @Inject constructor(
     repository: ProgressRepository,
 ) : ViewModel() {
-    val rows: StateFlow<List<ReviewHistoryRow>> = repository.history
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val rows: StateFlow<List<ReviewHistoryRow>?> = repository.history
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

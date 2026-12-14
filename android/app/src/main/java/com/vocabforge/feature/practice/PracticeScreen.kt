@@ -1,5 +1,6 @@
 package com.vocabforge.feature.practice
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,61 +14,125 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vocabforge.R
 import com.vocabforge.domain.model.ExerciseType
 import com.vocabforge.feature.exercise.ExerciseSessionViewModel
+import com.vocabforge.ui.components.GradientCard
+import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionHeader
-import com.vocabforge.ui.components.StitchCard
 import com.vocabforge.ui.components.StitchIconButton
 import com.vocabforge.ui.components.StitchScaffold
-import com.vocabforge.ui.theme.BrandDeep
-import com.vocabforge.ui.theme.LightInversePrimary
-import com.vocabforge.ui.theme.LightPrimaryContainer
+import com.vocabforge.ui.theme.Radii
+import com.vocabforge.ui.theme.SectionLabelStyle
+import com.vocabforge.ui.theme.Space
 
 private data class PracticeMode(
     val id: String,
     val title: String,
+    val description: String,
     val icon: ImageVector,
 )
 
-private val modes = listOf(
-    PracticeMode(ExerciseSessionViewModel.MODE_ADAPTIVE, "Adaptive Practice", Icons.Filled.AutoAwesome),
-    PracticeMode(ExerciseType.MULTIPLE_CHOICE.name, "Multiple Choice", Icons.Filled.CheckCircle),
-    PracticeMode(ExerciseType.FILL_BLANK.name, "Fill in the Blank", Icons.Filled.Keyboard),
-    PracticeMode(ExerciseType.LISTENING.name, "Listening", Icons.Filled.Headphones),
-    PracticeMode(ExerciseType.WORD_MATCHING.name, "Word Matching", Icons.Filled.Extension),
-    PracticeMode(ExerciseType.SENTENCE_CONSTRUCTION.name, "Sentence Construction", Icons.Filled.Edit),
-    PracticeMode(ExerciseType.PRONUNCIATION.name, "Pronunciation", Icons.Filled.Mic),
-    PracticeMode(ExerciseType.COLLOCATION.name, "Collocations", Icons.Filled.Link),
-    PracticeMode(ExerciseType.CONTEXTUAL.name, "Context Exercises", Icons.Filled.Description),
+private data class PracticeGroup(
+    val title: String,
+    val subtitle: String,
+    val modes: List<PracticeMode>,
+)
+
+private val groups = listOf(
+    PracticeGroup(
+        title = "Recall",
+        subtitle = "Strengthen the link between form and meaning.",
+        modes = listOf(
+            PracticeMode(
+                ExerciseType.MULTIPLE_CHOICE.name,
+                "Multiple choice",
+                "Pick the right meaning from close options.",
+                Icons.Outlined.CheckCircle,
+            ),
+            PracticeMode(
+                ExerciseType.FILL_BLANK.name,
+                "Fill in the blank",
+                "Retrieve the word inside a natural sentence.",
+                Icons.Outlined.Keyboard,
+            ),
+            PracticeMode(
+                ExerciseType.WORD_MATCHING.name,
+                "Word matching",
+                "Connect several words to their definitions.",
+                Icons.Outlined.Extension,
+            ),
+        ),
+    ),
+    PracticeGroup(
+        title = "Sound and production",
+        subtitle = "Train listening, pronunciation and natural phrasing.",
+        modes = listOf(
+            PracticeMode(
+                ExerciseType.LISTENING.name,
+                "Listening",
+                "Recognise the word from its pronunciation.",
+                Icons.Outlined.Headphones,
+            ),
+            PracticeMode(
+                ExerciseType.PRONUNCIATION.name,
+                "Pronunciation",
+                "Record, compare and self-assess your speech.",
+                Icons.Outlined.Mic,
+            ),
+            PracticeMode(
+                ExerciseType.COLLOCATION.name,
+                "Collocations",
+                "Learn the words that naturally travel together.",
+                Icons.Outlined.Link,
+            ),
+        ),
+    ),
+    PracticeGroup(
+        title = "Deep practice",
+        subtitle = "Use vocabulary in context and build fluency.",
+        modes = listOf(
+            PracticeMode(
+                ExerciseType.SENTENCE_CONSTRUCTION.name,
+                "Sentence construction",
+                "Write a complete sentence with the target word.",
+                Icons.Outlined.Edit,
+            ),
+            PracticeMode(
+                ExerciseType.CONTEXTUAL.name,
+                "Context",
+                "Infer the missing word from an example sentence.",
+                Icons.Outlined.Description,
+            ),
+        ),
+    ),
 )
 
 @Composable
@@ -75,145 +140,189 @@ fun PracticeScreen(
     onStartMode: (String) -> Unit,
     onStartReview: () -> Unit,
     modifier: Modifier = Modifier,
-    onStats: () -> Unit = {},
+    onStats: () -> Unit,
 ) {
-    StitchScaffold(modifier = modifier) {
+    StitchScaffold(modifier = modifier, bottomPadding = Space.xxl) {
         PageHeader(
             title = stringResource(R.string.practice_title),
+            subtitle = "Choose a way to retrieve what you are learning.",
             trailing = {
                 StitchIconButton(
-                    icon = Icons.Filled.BarChart,
+                    icon = Icons.Outlined.BarChart,
                     contentDescription = "Practice stats",
                     onClick = onStats,
                 )
             },
         )
 
-        Box(
+        GradientCard(onClick = onStartReview) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.lg),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(Radii.md)
+                        .background(Color.White.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Replay,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "SPACED REVIEW",
+                        style = SectionLabelStyle,
+                        color = Color.White.copy(alpha = 0.62f),
+                    )
+                    Text(
+                        text = "Review due words",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "Keep the schedule moving with a focused flashcard session.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(BrandDeep, LightPrimaryContainer)))
-                .clickable(onClick = onStartReview)
-                .padding(24.dp),
+                .clickable { onStartMode(ExerciseSessionViewModel.MODE_ADAPTIVE) },
+            shape = Radii.lg,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            ),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Style,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
+            Row(
+                modifier = Modifier.padding(Space.lg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                Icon(
+                    Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Adaptive session", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "A balanced mix chosen from your current learning state.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                    )
                 }
-                Row(
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        groups.forEach { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                SectionHeader(title = group.title, subtitle = group.subtitle)
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    shape = Radii.lg,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    ),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Start Flashcard Review",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = "Review your due cards",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LightInversePrimary,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                    Column {
+                        group.modes.forEachIndexed { index, mode ->
+                            if (index > 0) {
+                                Hairline(Modifier.padding(horizontal = Space.lg))
+                            }
+                            PracticeModeRow(
+                                mode = mode,
+                                onClick = { onStartMode(mode.id) },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        SectionHeader(title = "Practice Modes")
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            modes.chunked(3).forEach { rowModes ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    rowModes.forEach { mode ->
-                        PracticeModeTile(
-                            mode = mode,
-                            onClick = { onStartMode(mode.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(3 - rowModes.size) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
+        Text(
+            "Sessions use your saved words and review history. Nothing is invented here.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Space.xs),
+        )
     }
 }
 
 @Composable
-private fun PracticeModeTile(
+private fun PracticeModeRow(
     mode: PracticeMode,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    StitchCard(
-        modifier = modifier.height(112.dp),
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.lg, vertical = Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .size(38.dp)
+                .clip(Radii.sm)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    mode.icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = mode.title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
+            Icon(
+                imageVector = mode.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp),
             )
         }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = mode.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = mode.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            modifier = Modifier.size(14.dp),
+        )
     }
 }

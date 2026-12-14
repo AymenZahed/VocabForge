@@ -4,11 +4,13 @@ package com.vocabforge.feature.profile
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,17 +25,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.DataObject
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -47,8 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,19 +78,15 @@ import com.vocabforge.data.backup.ImportResult
 import com.vocabforge.domain.model.PreferredAccent
 import com.vocabforge.domain.model.ThemeMode
 import com.vocabforge.feature.settings.SettingsViewModel
-import com.vocabforge.ui.components.GradientCard
+import com.vocabforge.ui.components.Hairline
+import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionHeader
-import com.vocabforge.ui.components.StitchCard
+import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchChip
-import com.vocabforge.ui.components.StitchIconButton
-import com.vocabforge.ui.components.StitchPrimaryButton
 import com.vocabforge.ui.components.StitchScaffold
-import com.vocabforge.ui.components.StitchSecondaryButton
-import com.vocabforge.ui.theme.BrandBright
-import com.vocabforge.ui.theme.BrandDeep
-import com.vocabforge.ui.theme.LightInversePrimary
-import com.vocabforge.ui.theme.OnWarning
-import com.vocabforge.ui.theme.WarningContainer
+import com.vocabforge.ui.theme.Radii
+import com.vocabforge.ui.theme.Space
+import com.vocabforge.ui.theme.Warning
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -93,6 +106,7 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     var confirmReset by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
     var backendUrl by remember(settings.backendUrl) { mutableStateOf(settings.backendUrl) }
     var aiBaseUrl by remember(settings.aiBaseUrl) { mutableStateOf(settings.aiBaseUrl) }
     var aiModel by remember(settings.aiModel) { mutableStateOf(settings.aiModel) }
@@ -194,64 +208,59 @@ fun ProfileScreen(
         }
     }
 
-    StitchScaffold(modifier = modifier) {
+    StitchScaffold(modifier = modifier, bottomPadding = Space.xxl) {
         ProfileHeader()
 
-        GradientCard {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = Radii.lg,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+            ),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(Space.lg),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(Radii.sm)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(WarningContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = com.vocabforge.ui.theme.Warning,
-                        )
-                    }
-                    Column {
-                        Text(
-                            "Daily Goal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LightInversePrimary,
-                        )
-                        Text(
-                            "${settings.dailyGoal} reviews",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                        )
-                    }
+                    Icon(
+                        Icons.Outlined.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = Warning,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
-                Icon(
-                    Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = Color.White,
-                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Daily goal", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${settings.dailyGoal} reviews · ${settings.sessionSize} per session",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                SectionLabel("ACTIVE")
             }
         }
 
         SectionHeader(title = "Appearance")
-        SettingsGroup {
-            Text(
-                "Theme",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ChipsRow {
+        SettingsPanel {
+            SettingsChoiceRow(
+                icon = Icons.Outlined.Palette,
+                title = "Theme",
+                subtitle = "Follow the system or choose a fixed appearance.",
+            ) {
                 ThemeMode.entries.forEach { mode ->
                     StitchChip(
-                        text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                        text = mode.displayName(),
                         selected = settings.themeMode == mode,
                         onClick = { viewModel.setTheme(mode) },
                     )
@@ -259,26 +268,78 @@ fun ProfileScreen(
             }
         }
 
-        SectionHeader(title = "Learning goals")
-        SettingsGroup {
-            GoalRow("Daily goal", settings.dailyGoal, listOf(5, 10, 20, 30, 50)) {
-                viewModel.setDailyGoal(it)
+        SectionHeader(title = "Study plan")
+        SettingsPanel {
+            SettingsChoiceRow(
+                icon = Icons.Outlined.TrackChanges,
+                title = "Daily goal",
+                subtitle = "Reviews you aim to complete each day.",
+                value = "${settings.dailyGoal}",
+            ) {
+                listOf(5, 10, 20, 30, 50).forEach { value ->
+                    StitchChip(
+                        text = value.toString(),
+                        selected = settings.dailyGoal == value,
+                        onClick = { viewModel.setDailyGoal(value) },
+                    )
+                }
             }
-            GoalRow("Session size", settings.sessionSize, listOf(10, 20, 30, 50)) {
-                viewModel.setSessionSize(it)
+            Hairline()
+            SettingsChoiceRow(
+                icon = Icons.Outlined.Schedule,
+                title = "Session size",
+                subtitle = "Cards in a focused review session.",
+                value = "${settings.sessionSize}",
+            ) {
+                listOf(10, 20, 30, 50).forEach { value ->
+                    StitchChip(
+                        text = value.toString(),
+                        selected = settings.sessionSize == value,
+                        onClick = { viewModel.setSessionSize(value) },
+                    )
+                }
             }
-            GoalRow("New cards / day", settings.dailyNewLimit, listOf(0, 5, 10, 20, 30)) {
-                viewModel.setDailyNewLimit(it)
-            }
-            GoalRow("Reviews / day", settings.dailyReviewLimit, listOf(20, 50, 100, 200)) {
-                viewModel.setDailyReviewLimit(it)
+            Hairline()
+            TwoValueRow(
+                title = "Daily limits",
+                leftLabel = "New cards",
+                leftValue = settings.dailyNewLimit.toString(),
+                rightLabel = "Reviews",
+                rightValue = settings.dailyReviewLimit.toString(),
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.lg)
+                    .padding(bottom = Space.md),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                listOf(0, 5, 10, 20, 30).forEach { value ->
+                    StitchChip(
+                        text = "New $value",
+                        selected = settings.dailyNewLimit == value,
+                        onClick = { viewModel.setDailyNewLimit(value) },
+                    )
+                }
+                listOf(20, 50, 100, 200).forEach { value ->
+                    StitchChip(
+                        text = "Review $value",
+                        selected = settings.dailyReviewLimit == value,
+                        onClick = { viewModel.setDailyReviewLimit(value) },
+                    )
+                }
             }
         }
 
         SectionHeader(title = "Scheduling")
-        SettingsGroup {
-            Text("Scheduler", style = MaterialTheme.typography.bodyMedium)
-            ChipsRow {
+        SettingsPanel {
+            SettingsChoiceRow(
+                icon = Icons.Outlined.AutoAwesome,
+                title = "Scheduler",
+                subtitle = "Existing cards keep the algorithm recorded when they were created.",
+                value = if (settings.schedulerType == "fsrs") "FSRS-6" else "SM-2",
+            ) {
                 StitchChip(
                     text = "FSRS-6",
                     selected = settings.schedulerType == "fsrs",
@@ -290,17 +351,13 @@ fun ProfileScreen(
                     onClick = { viewModel.setSchedulerType("sm2") },
                 )
             }
-            Text(
-                "FSRS-6 is the default. Existing cards keep their recorded scheduler; " +
-                    "reset progress to apply the selected algorithm to every card.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "Desired retention: ${(settings.desiredRetention * 100).toInt()}%",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            ChipsRow {
+            Hairline()
+            SettingsChoiceRow(
+                icon = Icons.Outlined.TrackChanges,
+                title = "Desired retention",
+                subtitle = "Higher retention means more frequent reviews.",
+                value = "${(settings.desiredRetention * 100).toInt()}%",
+            ) {
                 listOf(0.80, 0.85, 0.90, 0.95).forEach { retention ->
                     StitchChip(
                         text = "${(retention * 100).toInt()}%",
@@ -312,8 +369,9 @@ fun ProfileScreen(
         }
 
         SectionHeader(title = "Reminders")
-        SettingsGroup {
-            SettingSwitch(
+        SettingsPanel {
+            SettingsToggleRow(
+                icon = Icons.Outlined.Notifications,
                 title = "Daily reminder",
                 subtitle = "A notification when cards are due.",
                 checked = settings.remindersEnabled,
@@ -329,7 +387,13 @@ fun ProfileScreen(
                 },
             )
             if (settings.remindersEnabled) {
-                ChipsRow {
+                Hairline()
+                SettingsChoiceRow(
+                    icon = Icons.Outlined.Schedule,
+                    title = "Reminder time",
+                    subtitle = "Local time for the daily nudge.",
+                    value = "%02d:00".format(settings.reminderHour),
+                ) {
                     listOf(7, 12, 18, 20, 21).forEach { hour ->
                         StitchChip(
                             text = "%02d:00".format(hour),
@@ -338,43 +402,57 @@ fun ProfileScreen(
                         )
                     }
                 }
+                Hairline()
             }
-            SettingSwitch(
+            SettingsToggleRow(
+                icon = Icons.Outlined.Notifications,
                 title = "Notify about due cards",
                 subtitle = "Only remind when cards are due.",
                 checked = settings.notifyDueCards,
                 onCheckedChange = viewModel::setNotifyDueCards,
             )
-            SettingSwitch(
+            Hairline()
+            SettingsToggleRow(
+                icon = Icons.Outlined.LocalFireDepartment,
                 title = "Streak encouragement",
-                subtitle = "Include encouragement in reminders.",
+                subtitle = "Include gentle encouragement in reminders.",
                 checked = settings.notifyStreak,
                 onCheckedChange = viewModel::setNotifyStreak,
             )
         }
 
         SectionHeader(title = "Audio and display")
-        SettingsGroup {
-            SettingSwitch(
+        SettingsPanel {
+            SettingsToggleRow(
+                icon = Icons.AutoMirrored.Outlined.VolumeUp,
                 title = "Auto-play audio",
                 subtitle = "Play pronunciation automatically when available.",
                 checked = settings.autoPlayAudio,
                 onCheckedChange = viewModel::setAutoPlayAudio,
             )
-            SettingSwitch(
+            Hairline()
+            SettingsToggleRow(
+                icon = Icons.Outlined.DataObject,
                 title = "Show translations",
                 subtitle = "Display translations alongside definitions.",
                 checked = settings.showTranslations,
                 onCheckedChange = viewModel::setShowTranslations,
             )
-            SettingSwitch(
+            Hairline()
+            SettingsToggleRow(
+                icon = Icons.Outlined.Download,
                 title = "Download media on save",
                 subtitle = "Keep audio and images available offline.",
                 checked = settings.autoDownloadMedia,
                 onCheckedChange = viewModel::setAutoDownloadMedia,
             )
-            Text("Pronunciation accent", style = MaterialTheme.typography.bodyMedium)
-            ChipsRow {
+            Hairline()
+            SettingsChoiceRow(
+                icon = Icons.AutoMirrored.Outlined.VolumeUp,
+                title = "Pronunciation accent",
+                subtitle = "Preferred voice for model audio.",
+                value = settings.preferredAccent.name,
+            ) {
                 PreferredAccent.entries.forEach { accent ->
                     StitchChip(
                         text = accent.name,
@@ -385,174 +463,224 @@ fun ProfileScreen(
             }
         }
 
-        SectionHeader(title = "Backend (optional)")
-        SettingsGroup {
-            OutlinedTextField(
-                value = backendUrl,
-                onValueChange = { backendUrl = it },
-                label = { Text("Server URL") },
-                placeholder = { Text("http://192.168.1.10:8000") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+        SectionHeader(title = "Advanced")
+        SettingsPanel {
+            SettingsNavigationRow(
+                icon = Icons.Outlined.Cloud,
+                title = "Backend and AI",
+                subtitle = "Optional server, AI endpoint, model and key.",
+                expanded = showAdvanced,
+                onClick = { showAdvanced = !showAdvanced },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StitchChip(
-                    text = "Save URL",
-                    selected = false,
-                    onClick = { viewModel.setBackendUrl(backendUrl) },
-                )
-                StitchChip(
-                    text = "Clear",
-                    selected = false,
-                    onClick = { backendUrl = "" },
-                )
+            AnimatedVisibility(visible = showAdvanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                    Hairline()
+                    Column(
+                        modifier = Modifier.padding(horizontal = Space.lg),
+                        verticalArrangement = Arrangement.spacedBy(Space.sm),
+                    ) {
+                        SectionLabel("OPTIONAL BACKEND")
+                        PremiumField(
+                            value = backendUrl,
+                            onValueChange = { backendUrl = it },
+                            label = "Server URL",
+                            placeholder = "http://192.168.1.10:8000",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            StitchChip(
+                                text = "Save URL",
+                                selected = false,
+                                onClick = { viewModel.setBackendUrl(backendUrl) },
+                            )
+                            StitchChip(
+                                text = "Clear",
+                                selected = false,
+                                onClick = { backendUrl = "" },
+                            )
+                        }
+                        Text(
+                            "Dictionary, audio and image lookup run on the device. AI can use the in-app settings below or an optional server.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Hairline()
+                    Column(
+                        modifier = Modifier.padding(horizontal = Space.lg),
+                        verticalArrangement = Arrangement.spacedBy(Space.sm),
+                    ) {
+                        SectionLabel("AI ENRICHMENT")
+                        PremiumField(
+                            value = aiBaseUrl,
+                            onValueChange = { aiBaseUrl = it },
+                            label = "AI base URL",
+                            placeholder = "https://api.openai.com/v1",
+                        )
+                        PremiumField(
+                            value = aiModel,
+                            onValueChange = { aiModel = it },
+                            label = "Model",
+                            placeholder = "gpt-4o-mini",
+                        )
+                        PremiumField(
+                            value = aiApiKey,
+                            onValueChange = { aiApiKey = it },
+                            label = "API key",
+                            password = true,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            StitchChip(
+                                text = "Save AI settings",
+                                selected = false,
+                                onClick = {
+                                    viewModel.setAiBaseUrl(aiBaseUrl)
+                                    viewModel.setAiModel(aiModel)
+                                    viewModel.setAiApiKey(aiApiKey)
+                                },
+                            )
+                            StitchChip(
+                                text = "Clear",
+                                selected = false,
+                                onClick = {
+                                    aiBaseUrl = ""
+                                    aiModel = ""
+                                    aiApiKey = ""
+                                    viewModel.setAiBaseUrl("")
+                                    viewModel.setAiModel("")
+                                    viewModel.setAiApiKey("")
+                                },
+                            )
+                        }
+                        Text(
+                            "Used by Lookup + AI to fill examples, synonyms, antonyms, register, collocations, word forms and CEFR. The key stays in app preferences.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            Text(
-                "Dictionary, audio and image lookup run on the device. AI enrichment can use the in-app settings below or an optional server.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
-        SectionHeader(title = "AI (optional)")
-        SettingsGroup {
-            OutlinedTextField(
-                value = aiBaseUrl,
-                onValueChange = { aiBaseUrl = it },
-                label = { Text("AI base URL") },
-                placeholder = { Text("https://api.openai.com/v1") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = aiModel,
-                onValueChange = { aiModel = it },
-                label = { Text("Model") },
-                placeholder = { Text("gpt-4o-mini") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = aiApiKey,
-                onValueChange = { aiApiKey = it },
-                label = { Text("API key") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StitchChip(
-                    text = "Save AI settings",
-                    selected = false,
-                    onClick = {
-                        viewModel.setAiBaseUrl(aiBaseUrl)
-                        viewModel.setAiModel(aiModel)
-                        viewModel.setAiApiKey(aiApiKey)
-                    },
-                )
-                StitchChip(
-                    text = "Clear",
-                    selected = false,
-                    onClick = {
-                        aiBaseUrl = ""
-                        aiModel = ""
-                        aiApiKey = ""
-                        viewModel.setAiBaseUrl("")
-                        viewModel.setAiModel("")
-                        viewModel.setAiApiKey("")
-                    },
-                )
-            }
-            Text(
-                "Used by Lookup + AI to fill examples, synonyms, antonyms, register, collocations, " +
-                    "word forms and CEFR. The key is stored locally in app preferences.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        SectionHeader(title = "Backup and data")
-        SettingsGroup {
-            if (settings.lastBackupAt > 0) {
+        SectionHeader(
+            title = "Data",
+            subtitle = if (settings.lastBackupAt > 0) {
                 val formatted = Instant.ofEpochMilli(settings.lastBackupAt)
                     .atZone(ZoneId.systemDefault())
                     .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                "Last export $formatted"
+            } else {
+                "Backups never leave this device unless you share them."
+            },
+        )
+        SettingsPanel {
+            DataActionRow(
+                icon = Icons.Outlined.Archive,
+                title = "Full backup with media",
+                subtitle = "Words, meanings, audio, images, collections and history.",
+                onClick = { createZip.launch("vocabforge-backup.vocabforge.zip") },
+            )
+            Hairline()
+            DataActionRow(
+                icon = Icons.Outlined.FileDownload,
+                title = "JSON backup",
+                subtitle = "Portable text backup without media bytes.",
+                onClick = { createJson.launch("vocabforge-backup.json") },
+            )
+            Hairline()
+            DataActionRow(
+                icon = Icons.Outlined.FileDownload,
+                title = "Anki deck",
+                subtitle = "Export a native .apkg package.",
+                onClick = { createApkg.launch("vocabforge.apkg") },
+            )
+            Hairline()
+            DataActionRow(
+                icon = Icons.Outlined.DataObject,
+                title = "CSV word list",
+                subtitle = "One meaning per row for spreadsheets.",
+                onClick = { createCsv.launch("vocabforge-words.csv") },
+            )
+            Hairline()
+            DataActionRow(
+                icon = Icons.Outlined.Upload,
+                title = "Import backup",
+                subtitle = "Restore a ZIP, JSON or CSV file.",
+                onClick = {
+                    openFile.launch(
+                        arrayOf("application/zip", "application/json", "text/csv", "text/*"),
+                    )
+                },
+            )
+        }
+
+        SectionHeader(title = "Privacy")
+        SettingsPanel {
+            Row(
+                modifier = Modifier.padding(Space.lg),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
                 Text(
-                    "Last export: $formatted",
+                    "VocabForge is local-first. Your vocabulary and review history stay in the app database on this device. Dictionary and image lookups go to public free sources; AI lookup is sent only to the endpoint you configure.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            StitchSecondaryButton(
-                text = "Export full backup with media (.zip)",
-                onClick = { createZip.launch("vocabforge-backup.vocabforge.zip") },
-            )
-            StitchSecondaryButton(
-                text = "Export JSON backup",
-                onClick = { createJson.launch("vocabforge-backup.json") },
-            )
-            StitchSecondaryButton(
-                text = "Export Anki deck (.apkg)",
-                onClick = { createApkg.launch("vocabforge.apkg") },
-            )
-            StitchSecondaryButton(
-                text = "Export words as CSV",
-                onClick = { createCsv.launch("vocabforge-words.csv") },
-            )
-            StitchSecondaryButton(
-                text = "Import backup (.zip), JSON or CSV",
-                onClick = { openFile.launch(arrayOf("application/zip", "application/json", "text/csv", "text/*")) },
-            )
-            Text(
-                "Full ZIP backups include words, meanings, audio/images, collections and review history. " +
-                    "JSON backups omit media bytes; CSV import creates one meaning per row.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         SectionHeader(title = "Danger zone")
-        SettingsGroup {
-            Button(
-                onClick = { confirmReset = true },
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("Reset learning progress") }
-            Button(
-                onClick = { confirmDelete = true },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("Delete all data") }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = Radii.lg,
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+        ) {
+            Column {
+                DataActionRow(
+                    icon = Icons.Outlined.Warning,
+                    title = "Reset learning progress",
+                    subtitle = "Clear review intervals, logs and skill accuracy. Words stay.",
+                    onClick = { confirmReset = true },
+                    destructive = true,
+                )
+                Hairline()
+                DataActionRow(
+                    icon = Icons.Outlined.Delete,
+                    title = "Delete all data",
+                    subtitle = "Permanently remove every word, collection and review record.",
+                    onClick = { confirmDelete = true },
+                    destructive = true,
+                )
+            }
         }
 
         message?.let {
-            StitchCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(it, style = MaterialTheme.typography.bodyMedium)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = Radii.lg,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(Space.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = viewModel::clearMessage) { Text("Dismiss") }
                 }
             }
         }
 
-        StitchCard(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Privacy", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "VocabForge is local-first. Your vocabulary and review history stay in the app database on this device. " +
-                        "Dictionary and image lookups go to public free sources; AI lookup is sent only to the AI endpoint or backend you configure.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Spacer(Modifier.height(Space.sm))
     }
 
     if (confirmReset) {
@@ -593,106 +721,112 @@ private fun ProfileHeader() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        PageHeader(
+            title = "Profile",
+            subtitle = "Goals, sound, data and the details behind your study system.",
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(BrandDeep, BrandBright))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "VL",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                )
-            }
-            Column {
-                Text(
-                    "VocabForge Learner",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    "Local-first · Offline ready",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        StitchIconButton(
-            icon = Icons.Filled.Edit,
-            contentDescription = "Edit profile",
-            onClick = {},
-        )
-    }
-}
-
-@Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    StitchCard {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-private fun ChipsRow(content: @Composable FlowRowScope.() -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        content = content,
-    )
-}
-
-@Composable
-private fun GoalRow(
-    label: String,
-    current: Int,
-    options: List<Int>,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            current.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primaryContainer,
-        )
-    }
-    ChipsRow {
-        options.forEach { value ->
-            StitchChip(
-                text = value.toString(),
-                selected = current == value,
-                onClick = { onSelect(value) },
+            Icon(
+                Icons.Outlined.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(24.dp),
             )
         }
     }
 }
 
 @Composable
-private fun SettingSwitch(
+private fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = Radii.lg,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+        ),
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun SettingsChoiceRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    value: String? = null,
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (value != null) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.lg, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp),
+        )
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(
@@ -705,9 +839,158 @@ private fun SettingSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
             ),
         )
     }
+}
+
+@Composable
+private fun SettingsNavigationRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.lg, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            contentDescription = if (expanded) "Collapse" else "Expand",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun DataActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.lg, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (destructive) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            modifier = Modifier.size(19.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (destructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TwoValueRow(
+    title: String,
+    leftLabel: String,
+    leftValue: String,
+    rightLabel: String,
+    rightValue: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.lg, vertical = Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "$leftLabel $leftValue",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(Space.md))
+        Text(
+            "$rightLabel $rightValue",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PremiumField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String = "",
+    password: Boolean = false,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = { if (placeholder.isNotBlank()) Text(placeholder) },
+        singleLine = true,
+        visualTransformation = if (password) {
+            PasswordVisualTransformation()
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        },
+        shape = Radii.sm,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private fun ThemeMode.displayName(): String = when (this) {
+    ThemeMode.SYSTEM -> "System"
+    ThemeMode.LIGHT -> "Light"
+    ThemeMode.DARK -> "Dark"
 }

@@ -73,6 +73,7 @@ data class CollectionRow(
 data class ReviewHistoryRow(
     val id: Long,
     val learningItemId: Long,
+    val vocabularyId: Long,
     val reviewedAt: Long,
     val rating: Rating?,
     val exerciseType: ExerciseType,

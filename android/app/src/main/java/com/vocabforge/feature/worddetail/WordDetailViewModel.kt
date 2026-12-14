@@ -36,6 +36,15 @@ class WordDetailViewModel @Inject constructor(
     private val _details = MutableStateFlow<WordDetails?>(null)
     val details: StateFlow<WordDetails?> = _details
 
+    private val _loading = MutableStateFlow(true)
+    val loading: StateFlow<Boolean> = _loading
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    private val _downloading = MutableStateFlow(false)
+    val downloading: StateFlow<Boolean> = _downloading
+
     private val _cards = MutableStateFlow<List<PracticeCard>>(emptyList())
     val cards: StateFlow<List<PracticeCard>> = _cards
 
@@ -54,25 +63,36 @@ class WordDetailViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            _details.value = wordRepository.getDetails(vocabularyId)
-            _cards.value = studyRepository.getCardsForMeaning(
-                _details.value?.meanings?.firstOrNull()?.id ?: return@launch,
-            )
+            if (_details.value == null) _loading.value = true
+            runCatching { wordRepository.getDetails(vocabularyId) }
+                .onSuccess { detail ->
+                    _details.value = detail
+                    _error.value = if (detail == null) "Word not found." else null
+                    _cards.value = detail?.meanings.orEmpty().flatMap { meaning ->
+                        studyRepository.getCardsForMeaning(meaning.id)
+                    }
+                }
+                .onFailure { error ->
+                    _error.value = error.message ?: "Could not load this word."
+                }
+            _loading.value = false
         }
     }
 
     fun playAudio(type: MediaType) {
-        val media = _details.value?.media?.firstOrNull { it.type == type }
-        if (media == null) {
-            audioPlayer.speak(_details.value?.word.orEmpty())
-            return
-        }
-        if (media.localPath.isNotBlank()) {
-            audioPlayer.playFile(media.localPath)
-        } else if (media.remoteUrl.isNotBlank()) {
-            audioPlayer.playRemote(media.remoteUrl)
+        val detail = _details.value ?: return
+        val fallbackTypes = if (type == MediaType.UK_AUDIO) {
+            listOf(MediaType.UK_AUDIO, MediaType.US_AUDIO, MediaType.TTS)
         } else {
-            audioPlayer.speak(_details.value?.word.orEmpty())
+            listOf(type, MediaType.UK_AUDIO, MediaType.US_AUDIO, MediaType.TTS)
+        }
+        val media = fallbackTypes.firstNotNullOfOrNull { candidate ->
+            detail.media.firstOrNull { it.type == candidate }
+        }
+        when {
+            media?.localPath?.isNotBlank() == true -> audioPlayer.playFile(media.localPath)
+            media?.remoteUrl?.isNotBlank() == true -> audioPlayer.playRemote(media.remoteUrl)
+            else -> audioPlayer.speak(detail.word)
         }
     }
 
@@ -81,21 +101,33 @@ class WordDetailViewModel @Inject constructor(
     }
 
     fun downloadMedia() {
+        if (_downloading.value) return
         viewModelScope.launch {
-            val count = mediaDownloader.downloadForVocabulary(vocabularyId)
-            _message.value = if (count > 0) {
-                "Downloaded $count media file${if (count == 1) "" else "s"} for offline use."
-            } else {
-                "No downloadable audio or image found."
-            }
-            refresh()
+            _downloading.value = true
+            runCatching { mediaDownloader.downloadForVocabulary(vocabularyId) }
+                .onSuccess { count ->
+                    _message.value = if (count > 0) {
+                        "Downloaded $count media file${if (count == 1) "" else "s"} for offline use."
+                    } else {
+                        "No downloadable audio or image found."
+                    }
+                    refresh()
+                }
+                .onFailure { error ->
+                    _message.value = error.message ?: "Could not download media."
+                }
+            _downloading.value = false
         }
     }
 
     fun setCardEnabled(card: PracticeCard, enabled: Boolean) {
         viewModelScope.launch {
-            studyRepository.setCardTypeEnabled(card, enabled)
-            refresh()
+            runCatching {
+                studyRepository.setCardTypeEnabled(card, enabled)
+                refresh()
+            }.onFailure { error ->
+                _message.value = error.message ?: "Could not update this learning card."
+            }
         }
     }
 
@@ -114,9 +146,14 @@ class WordDetailViewModel @Inject constructor(
 
     fun delete(onDeleted: () -> Unit) {
         viewModelScope.launch {
-            wordRepository.deleteWord(vocabularyId)
-            _deleted.value = true
-            onDeleted()
+            runCatching { wordRepository.deleteWord(vocabularyId) }
+                .onSuccess {
+                    _deleted.value = true
+                    onDeleted()
+                }
+                .onFailure { error ->
+                    _message.value = error.message ?: "Could not delete this word."
+                }
         }
     }
 

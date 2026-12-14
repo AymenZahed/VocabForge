@@ -152,6 +152,14 @@ class WordRepository @Inject constructor(
                 added++
             }
 
+            if (added == 0) {
+                return@withTransaction AddWordResult.Added(
+                    vocabularyId = vocabularyId,
+                    createdVocabulary = createdVocabulary,
+                    addedMeanings = 0,
+                )
+            }
+
             input.media.forEach { media -> insertMedia(vocabularyId, null, media, now) }
 
             if (input.collectionId != null) {
@@ -178,6 +186,20 @@ class WordRepository @Inject constructor(
                 updatedAt = clock.millis(),
             ),
         )
+    }
+
+    suspend fun updateWordWithMeaning(
+        vocabularyId: Long,
+        word: String,
+        phonetic: String,
+        difficulty: Int,
+        meaningId: Long,
+        input: NewMeaningInput,
+    ) {
+        db.withTransaction {
+            updateWord(vocabularyId, word, phonetic, difficulty)
+            updateMeaning(meaningId, input)
+        }
     }
 
     suspend fun updateMeaning(meaningId: Long, input: NewMeaningInput) {

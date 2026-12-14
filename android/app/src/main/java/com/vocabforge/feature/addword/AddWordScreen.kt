@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -27,13 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -73,8 +75,11 @@ import com.vocabforge.data.remote.AiField
 import com.vocabforge.data.remote.ImageCandidate
 import com.vocabforge.data.remote.aiFieldKey
 import com.vocabforge.ui.components.CefrBadge
+import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.MediaImage
+import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionHeader
+import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchCard
 import com.vocabforge.ui.components.StitchChip
 import com.vocabforge.ui.components.StitchIconButton
@@ -84,6 +89,8 @@ import com.vocabforge.ui.components.StitchSecondaryButton
 import com.vocabforge.ui.theme.BrandBright
 import com.vocabforge.ui.theme.BrandDeep
 import com.vocabforge.ui.theme.MonoMedium
+import com.vocabforge.ui.theme.Radii
+import com.vocabforge.ui.theme.Space
 import java.util.Locale
 
 private data class MeaningForm(
@@ -93,15 +100,18 @@ private data class MeaningForm(
     val cefrLevel: String = "",
     val notes: String = "",
     val example: String = "",
-    val extraExamples: List<String> = emptyList(),
+    val exampleOrigin: ContentOrigin = ContentOrigin.USER,
+    val extraExamples: List<NewExampleInput> = emptyList(),
     val exampleContext: ExampleContext = ExampleContext.GENERAL,
     val register: String = "",
+    val definitionLanguage: String = "en",
     val synonyms: String = "",
     val antonyms: String = "",
     val collocations: String = "",
     val wordForms: String = "",
     val source: String = "",
     val sourceUrl: String = "",
+    val origin: ContentOrigin = ContentOrigin.USER,
     val image: NewMediaInput? = null,
 )
 
@@ -130,7 +140,7 @@ fun AddWordScreen(
     var selectedCardTypes by remember {
         mutableStateOf(setOf(CardType.RECOGNITION, CardType.PRODUCTION))
     }
-    var lastLookupOrigin by remember { mutableStateOf(ContentOrigin.USER) }
+    var lookupWord by remember { mutableStateOf("") }
     var expandedMeanings by remember { mutableStateOf(setOf<Int>()) }
     var importTargetIndex by remember { mutableStateOf<Int?>(null) }
     val imagePicker = rememberLauncherForActivityResult(
@@ -182,31 +192,42 @@ fun AddWordScreen(
 
     LaunchedEffect(Unit) {
         viewModel.lookup.collect { result ->
+            if (word.isNotBlank() && !word.trim().equals(result.input.word.trim(), ignoreCase = true)) {
+                return@collect
+            }
             word = result.input.word
+            lookupWord = result.input.word
             phonetic = result.input.phonetic
             meanings = result.input.meanings.map { meaning ->
+                val exampleDetails = meaning.exampleDetails
+                val firstExample = exampleDetails.firstOrNull()
                 MeaningForm(
                     partOfSpeech = meaning.partOfSpeech,
                     definition = meaning.definition,
                     translation = meaning.translation,
                     cefrLevel = meaning.cefrLevel,
                     notes = meaning.notes,
-                    example = meaning.examples.firstOrNull().orEmpty(),
-                    extraExamples = meaning.examples.drop(1),
-                    exampleContext = meaning.exampleDetails.firstOrNull()?.contextType
-                        ?: ExampleContext.GENERAL,
+                    example = firstExample?.text ?: meaning.examples.firstOrNull().orEmpty(),
+                    exampleOrigin = firstExample?.origin ?: meaning.origin,
+                    extraExamples = exampleDetails.drop(1).ifEmpty {
+                        meaning.examples.drop(1).map { text ->
+                            NewExampleInput(text = text, origin = meaning.origin)
+                        }
+                    },
+                    exampleContext = firstExample?.contextType ?: ExampleContext.GENERAL,
                     register = meaning.register,
+                    definitionLanguage = meaning.definitionLanguage,
                     synonyms = meaning.synonyms.joinToString(", "),
                     antonyms = meaning.antonyms.joinToString(", "),
                     collocations = meaning.collocations.joinToString(", "),
                     wordForms = meaning.wordForms.joinToString(", "),
                     source = meaning.source,
                     sourceUrl = meaning.sourceUrl,
+                    origin = meaning.origin,
                 )
             }.ifEmpty { listOf(MeaningForm()) }
             expandedMeanings = emptySet()
             media = result.input.media
-            lastLookupOrigin = result.input.meanings.firstOrNull()?.origin ?: ContentOrigin.BACKEND
             lookupWarnings = result.warnings
         }
     }
@@ -232,32 +253,52 @@ fun AddWordScreen(
         )
     }
 
+    fun performLookup(generateAi: Boolean) {
+        if (word.isBlank() || lookingUp) return
+        lookupWarnings = emptyList()
+        viewModel.lookup(word, generateAi)
+    }
+
+    fun updateWord(value: String) {
+        word = value
+        if (lookupWord.isNotBlank() && !value.trim().equals(lookupWord.trim(), ignoreCase = true)) {
+            lookupWord = ""
+            media = emptyList()
+            lookupWarnings = emptyList()
+        }
+    }
+
     StitchScaffold(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             StitchIconButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Go back",
                 onClick = onBack,
             )
-            Text("Add New Word", style = MaterialTheme.typography.headlineSmall)
-            StitchIconButton(
-                icon = Icons.Filled.BookmarkBorder,
-                contentDescription = "Bookmark word",
-                onClick = {},
-            )
+            Column(Modifier.weight(1f)) {
+                Text("Add word", style = MaterialTheme.typography.titleLarge)
+                SectionLabel("BUILD A VOCABULARY ENTRY")
+            }
         }
 
         OutlinedTextField(
             value = word,
-            onValueChange = { word = it },
-            placeholder = { Text("Lookup a word...") },
+            onValueChange = ::updateWord,
+            placeholder = { Text("Lookup a word…") },
             singleLine = true,
-            shape = CircleShape,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            shape = Radii.md,
+            leadingIcon = {
+                IconButton(
+                    onClick = { performLookup(generateAi = false) },
+                    enabled = word.isNotBlank() && !lookingUp,
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = "Search dictionary")
+                }
+            },
             trailingIcon = {
                 if (lookingUp) {
                     CircularProgressIndicator(
@@ -266,24 +307,28 @@ fun AddWordScreen(
                     )
                 }
             },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { performLookup(generateAi = false) }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             StitchSecondaryButton(
                 text = "Dictionary",
-                onClick = {
-                    lastLookupOrigin = ContentOrigin.BACKEND
-                    viewModel.lookup(word, generateAi = false)
-                },
+                onClick = { performLookup(generateAi = false) },
+                enabled = word.isNotBlank() && !lookingUp,
                 modifier = Modifier.weight(1f),
             )
             StitchSecondaryButton(
                 text = "Lookup + AI",
-                onClick = {
-                    lastLookupOrigin = ContentOrigin.AI
-                    viewModel.lookup(word, generateAi = true)
-                },
+                onClick = { performLookup(generateAi = true) },
+                enabled = word.isNotBlank() && !lookingUp,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -306,7 +351,6 @@ fun AddWordScreen(
                         selected = false,
                         onClick = {
                             word = suggestion
-                            lastLookupOrigin = ContentOrigin.BACKEND
                             viewModel.lookup(suggestion, generateAi = false)
                         },
                     )
@@ -322,6 +366,7 @@ fun AddWordScreen(
                 definition = meanings.first().definition,
                 cefr = meanings.first().cefrLevel,
                 mediaCount = media.size,
+                onPlay = { viewModel.previewAudio(word, media) },
             )
         }
 
@@ -460,7 +505,7 @@ fun AddWordScreen(
                         val otherDefinitions = meanings
                             .filterIndexed { i, _ -> i != index }
                             .map { it.definition }
-                        val exampleTexts = (listOf(form.example) + form.extraExamples)
+                        val exampleTexts = (listOf(form.example) + form.extraExamples.map { it.text })
                             .map(String::trim)
                             .filter(String::isNotBlank)
                         MeaningImageRow(
@@ -517,7 +562,18 @@ fun AddWordScreen(
                     StitchField(
                         value = form.definition,
                         onValueChange = { value ->
-                            meanings = meanings.replaceAt(index, form.copy(definition = value))
+                            meanings = meanings.replaceAt(
+                                index,
+                                form.copy(
+                                    definition = value,
+                                    origin = ContentOrigin.USER,
+                                    exampleOrigin = if (form.example.isBlank()) {
+                                        ContentOrigin.USER
+                                    } else {
+                                        form.exampleOrigin
+                                    },
+                                ),
+                            )
                         },
                         label = "Definition *",
                         aiEnabled = aiFieldLoading == null,
@@ -548,7 +604,10 @@ fun AddWordScreen(
                     StitchField(
                         value = form.example,
                         onValueChange = { value ->
-                            meanings = meanings.replaceAt(index, form.copy(example = value))
+                            meanings = meanings.replaceAt(
+                                index,
+                                form.copy(example = value, exampleOrigin = ContentOrigin.USER),
+                            )
                         },
                         label = "Example sentence",
                         minLines = 2,
@@ -558,7 +617,7 @@ fun AddWordScreen(
                     )
                     if (form.extraExamples.isNotEmpty()) {
                         Text(
-                            "${form.extraExamples.size} more example(s) will be saved with this meaning.",
+                            "${form.extraExamples.size} more example(s) will be kept with this meaning.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -723,25 +782,29 @@ fun AddWordScreen(
                                 word = word,
                                 phonetic = phonetic,
                                 meanings = meanings.map {
-                                    val exampleTexts = (listOf(it.example) + it.extraExamples)
-                                        .map(String::trim)
-                                        .filter(String::isNotBlank)
-                                        .distinct()
+                                    val firstExample = it.example.trim()
+                                    val exampleDetails = buildList {
+                                        if (firstExample.isNotBlank()) {
+                                            add(
+                                                NewExampleInput(
+                                                    text = firstExample,
+                                                    contextType = it.exampleContext,
+                                                    origin = it.exampleOrigin,
+                                                ),
+                                            )
+                                        }
+                                        addAll(it.extraExamples.filter { example -> example.text.isNotBlank() })
+                                    }.distinctBy { example -> example.text.trim() }
                                     NewMeaningInput(
                                         partOfSpeech = it.partOfSpeech,
                                         definition = it.definition,
                                         translation = it.translation,
                                         cefrLevel = it.cefrLevel,
                                         notes = it.notes,
-                                        examples = exampleTexts,
-                                        exampleDetails = exampleTexts.map { example ->
-                                            NewExampleInput(
-                                                text = example,
-                                                contextType = it.exampleContext,
-                                                origin = lastLookupOrigin,
-                                            )
-                                        },
+                                        examples = exampleDetails.map { example -> example.text },
+                                        exampleDetails = exampleDetails,
                                         register = it.register,
+                                        definitionLanguage = it.definitionLanguage,
                                         synonyms = it.synonyms.splitList(),
                                         antonyms = it.antonyms.splitList(),
                                         collocations = it.collocations.splitList(),
@@ -749,13 +812,7 @@ fun AddWordScreen(
                                         source = it.source,
                                         sourceUrl = it.sourceUrl,
                                         image = it.image,
-                                        origin = if (
-                                            word.isNotBlank() && lastLookupOrigin != ContentOrigin.USER
-                                        ) {
-                                            lastLookupOrigin
-                                        } else {
-                                            ContentOrigin.USER
-                                        },
+                                        origin = it.origin,
                                     )
                                 },
                                 collectionId = selectedCollection,
@@ -1101,77 +1158,96 @@ private fun WordPreviewCard(
     definition: String,
     cefr: String,
     mediaCount: Int,
+    onPlay: () -> Unit,
 ) {
-    StitchCard {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = Radii.lg,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(Space.lg),
+            verticalArrangement = Arrangement.spacedBy(Space.md),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(BrandDeep, BrandBright))),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                Text(
-                    word.take(1).uppercase(),
-                    style = MaterialTheme.typography.displayMedium,
-                    color = Color.White,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    word.ifBlank { "New word" },
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                if (phonetic.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            phonetic,
-                            style = MonoMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Icon(
-                            Icons.Filled.VolumeUp,
-                            contentDescription = "Play pronunciation",
-                            tint = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(18.dp),
-                        )
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .clip(Radii.md)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        word.take(1).uppercase(),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        word.ifBlank { "New word" },
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (phonetic.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            Text(
+                                phonetic,
+                                style = MonoMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Play pronunciation",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onPlay)
+                                    .padding(2.dp),
+                            )
+                        }
                     }
                 }
-                if (partOfSpeech.isNotBlank()) {
-                    Text(
-                        partOfSpeech,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 12.dp, vertical = 3.dp),
-                    )
-                }
-                if (definition.isNotBlank()) {
-                    Text(
-                        definition,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (cefr.isNotBlank() || mediaCount > 0) {
-                    Text(
-                        listOfNotNull(
-                            cefr.takeIf { it.isNotBlank() },
-                            mediaCount.takeIf { it > 0 }?.let { "$it media" },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    )
-                }
+                if (cefr.isNotBlank()) CefrBadge(cefr)
+            }
+            if (partOfSpeech.isNotBlank()) {
+                Text(
+                    partOfSpeech,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (definition.isNotBlank()) {
+                Text(
+                    definition,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (mediaCount > 0) {
+                Hairline()
+                Text(
+                    "$mediaCount audio or image detail${if (mediaCount == 1) "" else "s"} attached",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

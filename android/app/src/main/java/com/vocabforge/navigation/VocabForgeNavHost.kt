@@ -1,5 +1,10 @@
 package com.vocabforge.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
@@ -28,39 +33,51 @@ fun VocabForgeNavHost(
         navController = navController,
         startDestination = TopLevelDestination.startRoute,
         modifier = modifier,
+        enterTransition = {
+            fadeIn(tween(220)) + slideInHorizontally(tween(280)) { it / 14 }
+        },
+        exitTransition = { fadeOut(tween(140)) },
+        popEnterTransition = { fadeIn(tween(220)) },
+        popExitTransition = {
+            fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 14 }
+        },
     ) {
         composable(TopLevelDestination.Home.route) {
             HomeScreen(
-                onStartReview = { navController.navigate(AppRoutes.REVIEW) },
-                onAddWord = { navController.navigate(AppRoutes.ADD_WORD) },
-                onWordClick = { navController.navigate(AppRoutes.wordDetail(it)) },
-                onSeeAllWords = { navController.navigate(TopLevelDestination.Words.route) },
+                onStartReview = { navController.navigateSingle(AppRoutes.REVIEW) },
+                onAddWord = { navController.navigateSingle(AppRoutes.ADD_WORD) },
+                onWordClick = { navController.navigateSingle(AppRoutes.wordDetail(it)) },
+                onSeeAllWords = { navController.navigateToTopLevel(TopLevelDestination.Words) },
+                onPractice = { navController.navigateToTopLevel(TopLevelDestination.Practice) },
             )
         }
         composable(TopLevelDestination.Words.route) {
             LibraryScreen(
-                onAddWord = { navController.navigate(AppRoutes.ADD_WORD) },
-                onWordClick = { navController.navigate(AppRoutes.wordDetail(it)) },
+                onAddWord = { navController.navigateSingle(AppRoutes.ADD_WORD) },
+                onWordClick = { navController.navigateSingle(AppRoutes.wordDetail(it)) },
             )
         }
         composable(TopLevelDestination.Practice.route) {
             PracticeScreen(
-                onStartMode = { navController.navigate(AppRoutes.exercise(it)) },
-                onStartReview = { navController.navigate(AppRoutes.REVIEW) },
-                onStats = { navController.navigate(TopLevelDestination.Progress.route) },
+                onStartMode = { navController.navigateSingle(AppRoutes.exercise(it)) },
+                onStartReview = { navController.navigateSingle(AppRoutes.REVIEW) },
+                onStats = { navController.navigateToTopLevel(TopLevelDestination.Progress) },
             )
         }
         composable(TopLevelDestination.Progress.route) {
             ProgressScreen(
-                onWordClick = { navController.navigate(AppRoutes.wordDetail(it)) },
-                onHistoryClick = { navController.navigate(AppRoutes.HISTORY) },
+                onWordClick = { navController.navigateSingle(AppRoutes.wordDetail(it)) },
+                onHistoryClick = { navController.navigateSingle(AppRoutes.HISTORY) },
             )
         }
         composable(TopLevelDestination.Profile.route) {
             ProfileScreen()
         }
         composable(AppRoutes.HISTORY) {
-            ReviewHistoryScreen(onBack = { navController.popBackStack() })
+            ReviewHistoryScreen(
+                onBack = { navController.popBackStack() },
+                onWordClick = { navController.navigateSingle(AppRoutes.wordDetail(it)) },
+            )
         }
         composable(AppRoutes.REVIEW) {
             ReviewScreen(onClose = { navController.popBackStack() })
@@ -70,7 +87,7 @@ fun VocabForgeNavHost(
                 onBack = { navController.popBackStack() },
                 onSaved = { id ->
                     navController.popBackStack()
-                    navController.navigate(AppRoutes.wordDetail(id))
+                    navController.navigateSingle(AppRoutes.wordDetail(id))
                 },
             )
         }
@@ -80,7 +97,7 @@ fun VocabForgeNavHost(
         ) {
             WordDetailScreen(
                 onBack = { navController.popBackStack() },
-                onEdit = { id -> navController.navigate(AppRoutes.editWord(id)) },
+                onEdit = { id -> navController.navigateSingle(AppRoutes.editWord(id)) },
                 onDeleted = { navController.popBackStack() },
             )
         }

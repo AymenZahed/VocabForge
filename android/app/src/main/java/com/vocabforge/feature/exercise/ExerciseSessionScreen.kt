@@ -26,7 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.domain.exercise.Exercise
 import com.vocabforge.domain.model.ExerciseType
+import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchCard
 import com.vocabforge.ui.components.StitchChip
 import com.vocabforge.ui.components.StitchIconButton
@@ -72,13 +73,26 @@ fun ExerciseSessionScreen(
     val context = LocalContext.current
     val recordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) viewModel.startRecording() }
+    ) { granted ->
+        if (granted) {
+            viewModel.startRecording()
+        } else {
+            viewModel.reportError("Microphone permission is needed to record pronunciation.")
+        }
+    }
 
     when {
         state.loading -> Box(
             modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) { CircularProgressIndicator() }
+
+        state.error != null && state.exercises.isEmpty() -> ExerciseLoadError(
+            message = state.error.orEmpty(),
+            onRetry = viewModel::load,
+            onBack = onBack,
+            modifier = modifier,
+        )
 
         state.finished -> FinishSummary(
             state = state,
@@ -95,50 +109,67 @@ fun ExerciseSessionScreen(
                 Column(
                     modifier = modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surface,
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             StitchIconButton(
                                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Go back",
                                 onClick = onBack,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             )
-                            Text(
-                                "${state.index + 1} / ${state.total}",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                            Text(
-                                "Quiz",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier
-                                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(state.modeLabel, style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    "Focused practice",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                ),
+                            ) {
+                                Text(
+                                    "${state.index + 1} / ${state.total}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
+                                .height(5.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(
-                                        (state.index.toFloat() / state.total.coerceAtLeast(1))
+                                        ((state.index + 1f) / state.total.coerceAtLeast(1))
                                             .coerceIn(0f, 1f),
                                     )
-                                    .height(8.dp)
-                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                    .height(5.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
                             )
                         }
                     }
@@ -157,12 +188,33 @@ fun ExerciseSessionScreen(
                                 .padding(horizontal = 16.dp, vertical = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Text(
-                                state.modeLabel,
-                                style = MaterialTheme.typography.headlineSmall,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            state.error?.let { error ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            "Dismiss",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier
+                                                .clickable(onClick = viewModel::clearError)
+                                                .padding(4.dp),
+                                        )
+                                    }
+                                }
+                            }
 
                             when {
                                 exercise.type == ExerciseType.PRONUNCIATION -> {
@@ -190,14 +242,33 @@ fun ExerciseSessionScreen(
                                         },
                                     )
                                     if (state.feedback == null) {
-                                        StitchPrimaryButton(
-                                            text = "I Said It Clearly",
-                                            onClick = { viewModel.selfAssess(true) },
-                                        )
-                                        StitchSecondaryButton(
-                                            text = "Not Yet",
-                                            onClick = { viewModel.selfAssess(false) },
-                                        )
+                                        if (state.recording) {
+                                            Text(
+                                                "Stop recording before assessing your pronunciation.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        } else {
+                                            StitchPrimaryButton(
+                                                text = "I Said It Clearly",
+                                                onClick = { viewModel.selfAssess(true) },
+                                                enabled = !state.saving,
+                                            )
+                                            StitchSecondaryButton(
+                                                text = "Not Yet",
+                                                onClick = { viewModel.selfAssess(false) },
+                                                enabled = !state.saving,
+                                            )
+                                            Text(
+                                                "Recording is optional. Assess your own pronunciation honestly.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
                                     }
                                 }
 
@@ -219,7 +290,7 @@ fun ExerciseSessionScreen(
                                         StitchPrimaryButton(
                                             text = "Check Sentence",
                                             onClick = viewModel::submit,
-                                            enabled = state.input.isNotBlank(),
+                                            enabled = state.input.isNotBlank() && !state.saving,
                                         )
                                     }
                                 }
@@ -270,7 +341,7 @@ fun ExerciseSessionScreen(
                                         StitchPrimaryButton(
                                             text = "Check Matches",
                                             onClick = viewModel::submitMatching,
-                                            enabled = state.matchedPairs.size == exercise.pairs.size,
+                                            enabled = state.matchedPairs.size == exercise.pairs.size && !state.saving,
                                         )
                                     }
                                 }
@@ -298,7 +369,7 @@ fun ExerciseSessionScreen(
                                         StitchPrimaryButton(
                                             text = "Check Answer",
                                             onClick = viewModel::submit,
-                                            enabled = state.input.isNotBlank(),
+                                            enabled = state.input.isNotBlank() && !state.saving,
                                         )
                                     }
                                 }
@@ -309,7 +380,7 @@ fun ExerciseSessionScreen(
                                         StitchSecondaryButton(
                                             text = "Play Audio",
                                             onClick = viewModel::playExerciseAudio,
-                                            icon = Icons.Filled.VolumeUp,
+                                            icon = Icons.AutoMirrored.Filled.VolumeUp,
                                         )
                                     }
                                     StitchAnswerField(
@@ -322,7 +393,7 @@ fun ExerciseSessionScreen(
                                         StitchPrimaryButton(
                                             text = "Check Answer",
                                             onClick = viewModel::submit,
-                                            enabled = state.input.isNotBlank(),
+                                            enabled = state.input.isNotBlank() && !state.saving,
                                         )
                                     }
                                 }
@@ -420,64 +491,100 @@ private fun PronunciationCard(
     onPlayRecording: () -> Unit,
     onRecord: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(BrandDeep, BrandBright)))
-            .padding(24.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            SectionLabel("SPEAK ALOUD")
             Text(
                 exercise.word,
                 style = MaterialTheme.typography.displayMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                textAlign = TextAlign.Center,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Hear Model",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
+            Text(
+                exercise.prompt,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
-                        .clickable(onClick = onHearModel)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(onClick = onRecord)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .clickable(onClick = onHearModel),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                 ) {
-                    Icon(
-                        Icons.Filled.Mic,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        if (recording) "Stop" else "Record",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Row(
+                        modifier = Modifier.padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.size(5.dp))
+                        Text(
+                            "Hear model",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .clickable(enabled = feedback == null, onClick = onRecord),
+                    shape = CircleShape,
+                    color = if (recording) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Mic,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.size(5.dp))
+                        Text(
+                            if (recording) "Stop" else "Record",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
                 }
             }
             if (recordingPath != null) {
                 Text(
-                    "Play My Recording",
+                    "Play my recording",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
                         .clickable(onClick = onPlayRecording)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
@@ -529,6 +636,37 @@ private fun FeedbackCard(
 }
 
 @Composable
+private fun ExerciseLoadError(
+    message: String,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Practice unavailable", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            StitchPrimaryButton(text = "Try again", onClick = onRetry)
+            StitchSecondaryButton(text = "Done", onClick = onBack)
+        }
+    }
+}
+
+@Composable
 private fun FinishSummary(
     state: ExerciseSessionUiState,
     onAgain: () -> Unit,
@@ -541,33 +679,68 @@ private fun FinishSummary(
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        StitchCard {
-            Column(
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
             ) {
+                Icon(
+                    Icons.Filled.Lightbulb,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            Text(
+                if (state.total == 0) "No words to practise" else "Practice complete",
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+            )
+            if (state.total > 0) {
                 Text(
-                    if (state.total == 0) "No words to practise" else "Practice Complete",
-                    style = MaterialTheme.typography.headlineSmall,
+                    "${state.correctCount} of ${state.total} correct",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                val accuracy = state.correctCount * 100 / state.total.coerceAtLeast(1)
+                Text(
+                    "$accuracy% accuracy in this session",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    "Add words to your library before starting practice.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                if (state.total > 0) {
-                    Text(
-                        "${state.correctCount} / ${state.total} correct",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    )
-                } else {
-                    Text("Add words to your library first.")
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (state.total > 0) {
+                        StitchPrimaryButton(text = "Practice again", onClick = onAgain)
+                    }
+                    StitchSecondaryButton(text = "Done", onClick = onBack)
                 }
-                Spacer(Modifier.height(8.dp))
-                if (state.total > 0) {
-                    StitchPrimaryButton(text = "Practice Again", onClick = onAgain)
-                }
-                StitchSecondaryButton(text = "Done", onClick = onBack)
             }
         }
     }

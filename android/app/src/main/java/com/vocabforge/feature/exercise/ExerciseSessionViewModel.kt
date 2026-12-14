@@ -42,6 +42,7 @@ data class ExerciseSessionUiState(
     val finished: Boolean = false,
     val recording: Boolean = false,
     val recordingPath: String? = null,
+    val saving: Boolean = false,
     val error: String? = null,
 ) {
     val current: Exercise? get() = exercises.getOrNull(index)
@@ -70,45 +71,53 @@ class ExerciseSessionViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             _state.value = ExerciseSessionUiState(loading = true, modeLabel = label(mode))
-            val cards = studyRepository.getAllCards()
-            if (cards.isEmpty()) {
-                _state.value = _state.value.copy(loading = false, finished = true)
-                return@launch
-            }
-            val settings = settingsRepository.settings.first()
-            val attempts = studyRepository.allExerciseAttempts()
-            val stats = attempts.groupBy { it.meaningId }.mapValues { (_, rows) ->
-                rows.size to rows.count { it.isCorrect }
-            }
-            val random = Random(System.nanoTime())
-            val shuffled = cards.filter { it.cardType == CardType.RECOGNITION }.shuffled(random)
-            val session = (if (shuffled.isEmpty()) cards else shuffled)
-                .take(settings.sessionSize)
-            val skillSignals = cards.associate { card ->
-                card.meaningId to studyRepository.skillsForMeaning(card.meaningId).map {
-                    SkillSignal(it.skillType, it.attempts, it.correct)
+            try {
+                val cards = studyRepository.getAllCards()
+                if (cards.isEmpty()) {
+                    _state.value = _state.value.copy(loading = false, finished = true)
+                    return@launch
                 }
-            }
-            val exercises = session.mapIndexed { index, card ->
-                val type = if (mode == MODE_ADAPTIVE) {
-                    val skills = skillSignals[card.meaningId].orEmpty()
-                    if (skills.isNotEmpty()) {
-                        adaptiveEngine.chooseFromSkills(skills, index).type
-                    } else {
-                        val stat = stats[card.meaningId] ?: (0 to 0)
-                        adaptiveEngine.choose(stat.first, stat.second, index).type
+                val settings = settingsRepository.settings.first()
+                val attempts = studyRepository.allExerciseAttempts()
+                val stats = attempts.groupBy { it.meaningId }.mapValues { (_, rows) ->
+                    rows.size to rows.count { it.isCorrect }
+                }
+                val random = Random(System.nanoTime())
+                val shuffled = cards.filter { it.cardType == CardType.RECOGNITION }.shuffled(random)
+                val session = (if (shuffled.isEmpty()) cards else shuffled)
+                    .take(settings.sessionSize)
+                val skillSignals = cards.associate { card ->
+                    card.meaningId to studyRepository.skillsForMeaning(card.meaningId).map {
+                        SkillSignal(it.skillType, it.attempts, it.correct)
                     }
-                } else {
-                    runCatching { ExerciseType.valueOf(mode) }.getOrDefault(ExerciseType.MULTIPLE_CHOICE)
                 }
-                exerciseEngine.generate(type, card, cards, random.nextLong())
+                val exercises = session.mapIndexed { index, card ->
+                    val type = if (mode == MODE_ADAPTIVE) {
+                        val skills = skillSignals[card.meaningId].orEmpty()
+                        if (skills.isNotEmpty()) {
+                            adaptiveEngine.chooseFromSkills(skills, index).type
+                        } else {
+                            val stat = stats[card.meaningId] ?: (0 to 0)
+                            adaptiveEngine.choose(stat.first, stat.second, index).type
+                        }
+                    } else {
+                        runCatching { ExerciseType.valueOf(mode) }
+                            .getOrDefault(ExerciseType.MULTIPLE_CHOICE)
+                    }
+                    exerciseEngine.generate(type, card, cards, random.nextLong())
+                }
+                startedAt = System.currentTimeMillis()
+                _state.value = ExerciseSessionUiState(
+                    loading = false,
+                    modeLabel = label(mode),
+                    exercises = exercises,
+                )
+            } catch (error: Exception) {
+                _state.value = _state.value.copy(
+                    loading = false,
+                    error = error.message ?: "Could not prepare this practice session.",
+                )
             }
-            startedAt = System.currentTimeMillis()
-            _state.value = ExerciseSessionUiState(
-                loading = false,
-                modeLabel = label(mode),
-                exercises = exercises,
-            )
         }
     }
 
@@ -159,7 +168,7 @@ class ExerciseSessionViewModel @Inject constructor(
     fun submitMatching() {
         val exercise = _state.value.current ?: return
         val state = _state.value
-        if (state.feedback != null) return
+        if (state.feedback != null || state.saving) return
         val correct = exercise.matchingCorrect(state.matchedPairs)
         record(exercise, state.matchedPairs.entries.joinToString("; ") { "${it.key}=${it.value}" }, correct)
     }
@@ -168,6 +177,7 @@ class ExerciseSessionViewModel @Inject constructor(
         val state = _state.value
         if (state.feedback != false || state.retryUsed) return
         _state.value = state.copy(
+            input = if (state.current?.type == ExerciseType.SENTENCE_CONSTRUCTION) state.input else "",
             feedback = null,
             hint = null,
             retryUsed = true,
@@ -200,8 +210,20 @@ class ExerciseSessionViewModel @Inject constructor(
     fun stopRecording() {
         val state = _state.value
         if (!state.recording) return
-        val file = audioRecorder.stop()
-        _state.value = state.copy(recording = false, recordingPath = file?.absolutePath)
+        runCatching { audioRecorder.stop() }
+            .onSuccess { file ->
+                _state.value = state.copy(
+                    recording = false,
+                    recordingPath = file?.absolutePath,
+                    error = if (file == null) "No recording was captured. Try again." else null,
+                )
+            }
+            .onFailure { error ->
+                _state.value = state.copy(
+                    recording = false,
+                    error = "Could not stop recording: ${error.message}",
+                )
+            }
     }
 
     fun playRecording() {
@@ -212,7 +234,7 @@ class ExerciseSessionViewModel @Inject constructor(
     fun submit() {
         val state = _state.value
         val exercise = state.current ?: return
-        if (state.feedback != null) return
+        if (state.feedback != null || state.saving) return
         if (exercise.type == ExerciseType.WORD_MATCHING) {
             submitMatching()
             return
@@ -222,9 +244,18 @@ class ExerciseSessionViewModel @Inject constructor(
     }
 
     fun selfAssess(correct: Boolean) {
-        val exercise = _state.value.current ?: return
-        if (_state.value.feedback != null) return
-        record(exercise, if (correct) exercise.answer else "", correct)
+        val state = _state.value
+        val exercise = state.current ?: return
+        if (state.feedback != null || state.saving || state.recording) return
+        record(exercise, state.recordingPath.orEmpty(), correct)
+    }
+
+    fun reportError(message: String) {
+        _state.value = _state.value.copy(error = message)
+    }
+
+    fun clearError() {
+        _state.value = _state.value.copy(error = null)
     }
 
     fun speakWord() {
@@ -233,7 +264,10 @@ class ExerciseSessionViewModel @Inject constructor(
 
     fun next() {
         val state = _state.value
-        if (state.feedback == null) return
+        if (state.feedback == null || state.saving) return
+        if (state.recording) {
+            runCatching { audioRecorder.stop() }
+        }
         val nextIndex = state.index + 1
         startedAt = System.currentTimeMillis()
         _state.value = if (nextIndex >= state.exercises.size) {
@@ -251,28 +285,39 @@ class ExerciseSessionViewModel @Inject constructor(
                 retryUsed = false,
                 recording = false,
                 recordingPath = null,
+                error = null,
             )
         }
     }
 
     private fun record(exercise: Exercise, answer: String, correct: Boolean) {
+        if (_state.value.saving || _state.value.feedback != null) return
+        _state.value = _state.value.copy(saving = true, error = null)
         val responseTime = System.currentTimeMillis() - startedAt
         viewModelScope.launch {
-            studyRepository.recordExercise(
-                meaningId = exercise.meaningId,
-                exerciseType = exercise.type,
-                userAnswer = answer,
-                correctAnswer = exercise.answer,
-                isCorrect = correct,
-                responseTimeMs = responseTime,
-            )
-            val state = _state.value
-            _state.value = state.copy(
-                feedback = correct,
-                hint = if (correct) null else exercise.errorHint(answer),
-                correctCount = state.correctCount + if (correct) 1 else 0,
-                input = if (exercise.type == ExerciseType.SENTENCE_CONSTRUCTION) state.input else answer,
-            )
+            try {
+                studyRepository.recordExercise(
+                    meaningId = exercise.meaningId,
+                    exerciseType = exercise.type,
+                    userAnswer = answer,
+                    correctAnswer = exercise.answer,
+                    isCorrect = correct,
+                    responseTimeMs = responseTime,
+                )
+                val state = _state.value
+                _state.value = state.copy(
+                    saving = false,
+                    feedback = correct,
+                    hint = if (correct) null else exercise.errorHint(answer),
+                    correctCount = state.correctCount + if (correct) 1 else 0,
+                    input = if (exercise.type == ExerciseType.SENTENCE_CONSTRUCTION) state.input else answer,
+                )
+            } catch (error: Exception) {
+                _state.value = _state.value.copy(
+                    saving = false,
+                    error = error.message ?: "Could not save this answer.",
+                )
+            }
         }
     }
 

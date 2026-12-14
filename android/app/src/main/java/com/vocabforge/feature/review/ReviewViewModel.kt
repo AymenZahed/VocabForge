@@ -21,6 +21,7 @@ data class ReviewUiState(
     val index: Int = 0,
     val revealed: Boolean = false,
     val loading: Boolean = true,
+    val saving: Boolean = false,
     val finished: Boolean = false,
     val again: Int = 0,
     val hard: Int = 0,
@@ -50,17 +51,25 @@ class ReviewViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             _state.value = ReviewUiState(loading = true)
-            val settings = settingsRepository.settings.first()
-            val cards = studyRepository.getSessionCards(
-                sessionSize = settings.sessionSize,
-                newLimit = settings.dailyNewLimit,
-                reviewLimit = settings.dailyReviewLimit,
-            )
-            shownAt = System.currentTimeMillis()
-            _state.value = if (cards.isEmpty()) {
-                ReviewUiState(loading = false, finished = true)
-            } else {
-                ReviewUiState(cards = cards, loading = false)
+            runCatching {
+                val settings = settingsRepository.settings.first()
+                studyRepository.getSessionCards(
+                    sessionSize = settings.sessionSize,
+                    newLimit = settings.dailyNewLimit,
+                    reviewLimit = settings.dailyReviewLimit,
+                )
+            }.onSuccess { cards ->
+                shownAt = System.currentTimeMillis()
+                _state.value = if (cards.isEmpty()) {
+                    ReviewUiState(loading = false, finished = true)
+                } else {
+                    ReviewUiState(cards = cards, loading = false)
+                }
+            }.onFailure { error ->
+                _state.value = ReviewUiState(
+                    loading = false,
+                    error = error.message ?: "Could not load due cards.",
+                )
             }
         }
     }
@@ -89,12 +98,17 @@ class ReviewViewModel @Inject constructor(
 
     fun rate(rating: Rating) {
         val current = _state.value.current ?: return
+        if (_state.value.saving) return
         val responseTime = System.currentTimeMillis() - shownAt
         viewModelScope.launch {
+            _state.value = _state.value.copy(saving = true, error = null)
             runCatching {
                 studyRepository.rateCard(current, rating, responseTime)
             }.onFailure { error ->
-                _state.value = _state.value.copy(error = error.message ?: "Could not save review")
+                _state.value = _state.value.copy(
+                    saving = false,
+                    error = error.message ?: "Could not save review",
+                )
                 return@launch
             }
             val state = _state.value
@@ -107,9 +121,14 @@ class ReviewViewModel @Inject constructor(
             val nextIndex = state.index + 1
             shownAt = System.currentTimeMillis()
             _state.value = if (nextIndex >= state.cards.size) {
-                next.copy(finished = true, revealed = false, index = nextIndex)
+                next.copy(finished = true, revealed = false, index = nextIndex, saving = false, error = null)
             } else {
-                next.copy(index = nextIndex, revealed = false)
+                next.copy(
+                    index = nextIndex,
+                    revealed = false,
+                    saving = false,
+                    error = null,
+                )
             }
         }
     }

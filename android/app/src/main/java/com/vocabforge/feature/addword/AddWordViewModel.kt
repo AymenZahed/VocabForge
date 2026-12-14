@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vocabforge.data.local.relation.CollectionRow
+import com.vocabforge.data.media.AudioPlayer
 import com.vocabforge.data.media.MediaDownloader
 import com.vocabforge.data.preferences.AppSettings
 import com.vocabforge.data.preferences.SettingsRepository
@@ -25,6 +26,8 @@ import com.vocabforge.data.repository.WordRepository
 import com.vocabforge.domain.model.AddWordResult
 import com.vocabforge.domain.model.ContentOrigin
 import com.vocabforge.domain.model.NewExampleInput
+import com.vocabforge.domain.model.MediaType
+import com.vocabforge.domain.model.NewMediaInput
 import com.vocabforge.domain.model.NewWordInput
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -56,6 +59,7 @@ class AddWordViewModel @Inject constructor(
     private val meaningImageSearch: MeaningImageSearchService,
     private val aiEnrichment: AiEnrichmentService,
     private val mediaDownloader: MediaDownloader,
+    private val audioPlayer: AudioPlayer,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val collections: StateFlow<List<CollectionRow>> = collectionRepository.observeCollections()
@@ -67,7 +71,7 @@ class AddWordViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
-    private val _saved = MutableSharedFlow<Long>()
+    private val _saved = MutableSharedFlow<Long>(replay = 1)
     val saved: SharedFlow<Long> = _saved
 
     private val _lookingUp = MutableStateFlow(false)
@@ -96,56 +100,80 @@ class AddWordViewModel @Inject constructor(
         if (_saving.value) return
         viewModelScope.launch {
             _saving.value = true
-            when (val result = wordRepository.addWord(input)) {
-                is AddWordResult.Invalid -> _message.value = result.reason
-                is AddWordResult.Added -> {
-                    if (result.addedMeanings == 0) {
-                        _message.value = "That word and meaning already exist."
-                    } else {
-                        val settings = settingsRepository.settings.first()
-                        if (settings.autoDownloadMedia) {
-                            mediaDownloader.downloadForVocabulary(result.vocabularyId)
+            try {
+                when (val result = wordRepository.addWord(input)) {
+                    is AddWordResult.Invalid -> _message.value = result.reason
+                    is AddWordResult.Added -> {
+                        if (result.addedMeanings == 0) {
+                            _message.value = "That word and meaning already exist."
+                        } else {
+                            val settings = settingsRepository.settings.first()
+                            if (settings.autoDownloadMedia) {
+                                mediaDownloader.downloadForVocabulary(result.vocabularyId)
+                            }
+                            _saved.emit(result.vocabularyId)
                         }
-                        _saved.emit(result.vocabularyId)
                     }
                 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = error.message ?: "Could not save this word."
+            } finally {
+                _saving.value = false
             }
-            _saving.value = false
+        }
+    }
+
+    fun previewAudio(word: String, media: List<NewMediaInput>) {
+        val preferred = listOf(MediaType.UK_AUDIO, MediaType.US_AUDIO, MediaType.TTS)
+            .firstNotNullOfOrNull { type -> media.firstOrNull { it.type == type } }
+        when {
+            preferred?.localPath?.isNotBlank() == true -> audioPlayer.playFile(preferred.localPath)
+            preferred?.remoteUrl?.isNotBlank() == true -> audioPlayer.playRemote(preferred.remoteUrl)
+            else -> audioPlayer.speak(word)
         }
     }
 
     fun lookup(word: String, generateAi: Boolean) {
         if (word.isBlank() || _lookingUp.value) return
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
             _lookingUp.value = true
             _suggestions.value = emptyList()
             _message.value = null
-            backendClient.lookup(settings.backendUrl, word.trim(), generateAi)
-                .mapCatching { result ->
-                    when {
-                        generateAi && settings.aiConfigured -> enrichWithAi(result, settings)
-                        generateAi && settings.backendUrl.isBlank() -> result.copy(
-                            warnings = result.warnings + "AI is not configured. Add a base URL and model in Profile → AI.",
-                        )
-                        else -> result
+            try {
+                val settings = settingsRepository.settings.first()
+                backendClient.lookup(settings.backendUrl, word.trim(), generateAi)
+                    .mapCatching { result ->
+                        when {
+                            generateAi && settings.aiConfigured -> enrichWithAi(result, settings)
+                            generateAi && settings.backendUrl.isBlank() -> result.copy(
+                                warnings = result.warnings + "AI is not configured. Add a base URL and model in Profile → AI.",
+                            )
+                            else -> result
+                        }
                     }
-                }
-                .onSuccess {
-                    _suggestions.value = emptyList()
-                    _lookup.emit(it)
-                }
-                .onFailure { error ->
-                    if (error is DictionarySuggestionsException) {
-                        _suggestions.value = error.suggestions
-                        _message.value =
-                            "No dictionary entry for \"${error.word}\". Pick a suggestion near the search bar."
-                    } else {
+                    .onSuccess {
                         _suggestions.value = emptyList()
-                        _message.value = error.message ?: "Lookup failed"
+                        _lookup.emit(it)
                     }
-                }
-            _lookingUp.value = false
+                    .onFailure { error ->
+                        if (error is DictionarySuggestionsException) {
+                            _suggestions.value = error.suggestions
+                            _message.value =
+                                "No dictionary entry for \"${error.word}\". Pick a suggestion near the search bar."
+                        } else {
+                            _suggestions.value = emptyList()
+                            _message.value = error.message ?: "Lookup failed"
+                        }
+                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = error.message ?: "Lookup failed"
+            } finally {
+                _lookingUp.value = false
+            }
         }
     }
 

@@ -32,6 +32,8 @@ class LibraryViewModel @Inject constructor(
     private val cefrFilter = MutableStateFlow<String?>(null)
     private val stateFilter = MutableStateFlow<LearningState?>(null)
     private val sortMode = MutableStateFlow(WordSort.ALPHABETICAL)
+    private val _collectionError = MutableStateFlow<String?>(null)
+    val collectionError: StateFlow<String?> = _collectionError
 
     val collections: StateFlow<List<CollectionRow>> = collectionRepository.observeCollections()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -84,9 +86,23 @@ class LibraryViewModel @Inject constructor(
 
     fun createCollection(name: String, onCreated: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            val id = collectionRepository.create(name)
-            if (id > 0) onCreated(id)
+            _collectionError.value = null
+            runCatching { collectionRepository.create(name) }
+                .onSuccess { id ->
+                    if (id > 0) {
+                        onCreated(id)
+                    } else {
+                        _collectionError.value = "That collection name is already in use."
+                    }
+                }
+                .onFailure { error ->
+                    _collectionError.value = error.message ?: "Could not create this collection."
+                }
         }
+    }
+
+    fun clearCollectionError() {
+        _collectionError.value = null
     }
 
     fun deleteCollection(id: Long) {

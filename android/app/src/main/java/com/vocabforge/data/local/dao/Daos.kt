@@ -329,13 +329,31 @@ interface ReviewDao {
     @Query("SELECT * FROM review_state")
     suspend fun getAllOnce(): List<ReviewStateEntity>
 
-    @Query("SELECT * FROM review_state")
+    @Query(
+        """
+        SELECT rs.* FROM review_state rs
+        JOIN learning_item li ON li.id = rs.learningItemId
+        WHERE li.enabled = 1
+        """,
+    )
     fun observeAllStates(): Flow<List<ReviewStateEntity>>
 
-    @Query("SELECT COUNT(*) FROM review_state WHERE dueAt <= :now")
+    @Query(
+        """
+        SELECT COUNT(*) FROM review_state rs
+        JOIN learning_item li ON li.id = rs.learningItemId
+        WHERE rs.dueAt <= :now AND li.enabled = 1
+        """,
+    )
     suspend fun dueCount(now: Long): Int
 
-    @Query("SELECT COUNT(*) FROM review_state WHERE dueAt <= :now")
+    @Query(
+        """
+        SELECT COUNT(*) FROM review_state rs
+        JOIN learning_item li ON li.id = rs.learningItemId
+        WHERE rs.dueAt <= :now AND li.enabled = 1
+        """,
+    )
     fun observeDueCount(now: Long): Flow<Int>
 
     @Query("SELECT dueAt FROM review_state WHERE dueAt >= :from AND dueAt < :to AND state != 'NEW'")
@@ -349,11 +367,18 @@ interface ReviewDao {
 
     @Query(
         "SELECT COUNT(*) FROM review_log WHERE reviewedAt >= :start AND reviewedAt < :end " +
-            "AND (previousState IS NULL OR previousState != 'NEW')",
+            "AND rating IS NOT NULL",
     )
     suspend fun reviewedNonNewBetween(start: Long, end: Long): Int
 
-    @Query("SELECT * FROM review_state WHERE dueAt <= :now ORDER BY dueAt ASC")
+    @Query(
+        """
+        SELECT rs.* FROM review_state rs
+        JOIN learning_item li ON li.id = rs.learningItemId
+        WHERE rs.dueAt <= :now AND li.enabled = 1
+        ORDER BY rs.dueAt ASC
+        """,
+    )
     suspend fun getDueStatesAll(now: Long): List<ReviewStateEntity>
 
     @Query("SELECT COUNT(*) FROM review_state WHERE state IN ('LEARNING','RELEARNING')")
@@ -388,7 +413,7 @@ interface ReviewDao {
         SELECT rl.id AS id, rl.learningItemId AS learningItemId, rl.reviewedAt AS reviewedAt,
             rl.rating AS rating, rl.exerciseType AS exerciseType, rl.wasCorrect AS wasCorrect,
             rl.responseTimeMs AS responseTimeMs, rl.previousState AS previousState,
-            v.word AS word, li.cardType AS cardType
+            v.id AS vocabularyId, v.word AS word, li.cardType AS cardType
         FROM review_log rl
         JOIN learning_item li ON li.id = rl.learningItemId
         JOIN meaning m ON m.id = li.meaningId

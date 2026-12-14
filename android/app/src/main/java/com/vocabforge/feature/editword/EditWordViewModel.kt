@@ -8,6 +8,7 @@ import com.vocabforge.domain.model.NewMeaningInput
 import com.vocabforge.domain.model.WordDetails
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -22,6 +23,15 @@ class EditWordViewModel @Inject constructor(
     private val _details = MutableStateFlow<WordDetails?>(null)
     val details: StateFlow<WordDetails?> = _details
 
+    private val _loading = MutableStateFlow(true)
+    val loading: StateFlow<Boolean> = _loading
+
+    private val _notFound = MutableStateFlow(false)
+    val notFound: StateFlow<Boolean> = _notFound
+
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving
+
     private val _saved = MutableStateFlow(false)
     val saved: StateFlow<Boolean> = _saved
 
@@ -29,8 +39,24 @@ class EditWordViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     init {
+        load()
+    }
+
+    fun load() {
         viewModelScope.launch {
-            _details.value = wordRepository.getDetails(vocabularyId)
+            _loading.value = true
+            _notFound.value = false
+            _error.value = null
+            runCatching { wordRepository.getDetails(vocabularyId) }
+                .onSuccess { detail ->
+                    _details.value = detail
+                    _notFound.value = detail == null
+                }
+                .onFailure { error ->
+                    _notFound.value = true
+                    _error.value = error.message ?: "Could not load this word."
+                }
+            _loading.value = false
         }
     }
 
@@ -41,18 +67,30 @@ class EditWordViewModel @Inject constructor(
         meaningId: Long,
         meaning: NewMeaningInput,
     ) {
+        if (_saving.value) return
+        if (word.isBlank() || meaning.definition.isBlank()) {
+            _error.value = "Word and definition are required."
+            return
+        }
         viewModelScope.launch {
-            if (word.isBlank() || meaning.definition.isBlank()) {
-                _error.value = "Word and definition are required."
-                return@launch
-            }
-            runCatching {
-                wordRepository.updateWord(vocabularyId, word, phonetic, difficulty)
-                wordRepository.updateMeaning(meaningId, meaning)
-            }.onSuccess {
+            _saving.value = true
+            _error.value = null
+            try {
+                wordRepository.updateWordWithMeaning(
+                    vocabularyId = vocabularyId,
+                    word = word,
+                    phonetic = phonetic,
+                    difficulty = difficulty,
+                    meaningId = meaningId,
+                    input = meaning,
+                )
                 _saved.value = true
-            }.onFailure {
-                _error.value = it.message ?: "Could not save changes."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _error.value = error.message ?: "Could not save changes."
+            } finally {
+                _saving.value = false
             }
         }
     }
