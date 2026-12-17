@@ -78,7 +78,9 @@ import com.vocabforge.data.backup.ImportResult
 import com.vocabforge.domain.model.PreferredAccent
 import com.vocabforge.domain.model.ThemeMode
 import com.vocabforge.feature.settings.SettingsViewModel
+import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.Hairline
+import com.vocabforge.ui.components.ModernTextField
 import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionHeader
 import com.vocabforge.ui.components.SectionLabel
@@ -97,6 +99,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
+    onAddWord: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -208,7 +211,8 @@ fun ProfileScreen(
         }
     }
 
-    StitchScaffold(modifier = modifier, bottomPadding = Space.xxl) {
+    StitchScaffold(modifier = modifier, topPadding = Space.md, bottomPadding = Space.xxl) {
+        AppHeader(onAddWord = onAddWord)
         ProfileHeader()
 
         Surface(
@@ -967,25 +971,12 @@ private fun PremiumField(
     placeholder: String = "",
     password: Boolean = false,
 ) {
-    OutlinedTextField(
+    ModernTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = { if (placeholder.isNotBlank()) Text(placeholder) },
-        singleLine = true,
-        visualTransformation = if (password) {
-            PasswordVisualTransformation()
-        } else {
-            androidx.compose.ui.text.input.VisualTransformation.None
-        },
-        shape = Radii.sm,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-        ),
-        modifier = Modifier.fillMaxWidth(),
+        label = label,
+        placeholder = placeholder.ifBlank { null },
+        password = password,
     )
 }
 

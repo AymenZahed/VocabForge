@@ -47,6 +47,7 @@ import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.PracticeCard
 import com.vocabforge.domain.model.Rating
 import com.vocabforge.ui.components.Hairline
+import com.vocabforge.ui.components.LoadingState
 import com.vocabforge.ui.components.MediaImage
 import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchIconButton
@@ -76,10 +77,7 @@ fun ReviewScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     when {
-        state.loading -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) { CircularProgressIndicator() }
+        state.loading -> LoadingState(modifier = modifier, message = "Loading your review…")
 
         state.finished -> ReviewFinished(
             state = state,

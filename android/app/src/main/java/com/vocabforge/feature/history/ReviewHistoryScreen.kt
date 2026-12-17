@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.data.local.relation.ReviewHistoryRow
 import com.vocabforge.ui.components.EmptyState
+import com.vocabforge.ui.components.LoadingState
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.SectionHeader
 import com.vocabforge.ui.components.SectionLabel
@@ -93,12 +94,7 @@ fun ReviewHistoryScreen(
         }
 
         when {
-            loadedRows == null -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            loadedRows == null -> LoadingState(message = "Loading review history…")
 
             loadedRows.isEmpty() -> EmptyState(
                 "No reviews yet. Complete a review or practice session to build your history.",

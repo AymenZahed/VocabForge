@@ -49,6 +49,7 @@ import com.vocabforge.domain.model.ExampleContext
 import com.vocabforge.domain.model.NewExampleInput
 import com.vocabforge.domain.model.NewMeaningInput
 import com.vocabforge.ui.components.Hairline
+import com.vocabforge.ui.components.LoadingState
 import com.vocabforge.ui.components.SectionHeader
 import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchChip
@@ -155,7 +156,7 @@ fun EditWordScreen(
         }
 
         when {
-            loading && detail == null -> LoadingState()
+            loading && detail == null -> LoadingState(message = "Loading word…")
             notFound || detail == null || meaning == null -> {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -387,18 +388,6 @@ fun EditWordScreen(
                 }) { Text("Keep editing") }
             },
         )
-    }
-}
-
-@Composable
-private fun LoadingState() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(220.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator()
     }
 }
 

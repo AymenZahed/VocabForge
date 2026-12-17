@@ -76,6 +76,7 @@ import com.vocabforge.data.remote.ImageCandidate
 import com.vocabforge.data.remote.aiFieldKey
 import com.vocabforge.ui.components.CefrBadge
 import com.vocabforge.ui.components.Hairline
+import com.vocabforge.ui.components.ModernTextField
 import com.vocabforge.ui.components.MediaImage
 import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionHeader
@@ -1264,11 +1265,12 @@ private fun StitchField(
     aiEnabled: Boolean = true,
     onAiClick: (() -> Unit)? = null,
 ) {
-    OutlinedTextField(
+    ModernTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
+        label = label,
+        placeholder = placeholder,
+        singleLine = minLines == 1,
         minLines = minLines,
         trailingIcon = onAiClick?.let { onClick ->
             {
@@ -1289,14 +1291,6 @@ private fun StitchField(
                 }
             }
         },
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-        ),
-        modifier = Modifier.fillMaxWidth(),
     )
 }
 

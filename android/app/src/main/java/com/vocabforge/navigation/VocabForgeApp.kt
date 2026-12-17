@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -86,9 +87,9 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
-private val BarHeight = 66.dp
-private val NavPurple = Color(0xFF6D35E8)
-private val NavPurpleOnDark = Color(0xFF9F75FF)
+private val BarHeight = 56.dp
+private val NavPurple = Color(0xFF7650E8)
+private val NavPurpleOnDark = Color(0xFFAD91FF)
 
 /** Space the floating bar covers. Scrolling screens add it below their last item. */
 val LocalBottomBarPadding = compositionLocalOf { 0.dp }
@@ -105,33 +106,6 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
 
     // Content that is blurred behind both bars.
     val hazeState = remember { HazeState() }
-
-    // How far the current screen has scrolled down, used to reveal the top bar.
-    val scrolled = remember(currentRoute) { mutableFloatStateOf(0f) }
-    val scrollTracker = remember(scrolled) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                scrolled.floatValue = if (available.y > 0f) {
-                    0f // Reached the top.
-                } else {
-                    (scrolled.floatValue - consumed.y).coerceAtLeast(0f)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-    val revealDistance = with(LocalDensity.current) { 48.dp.toPx() }
-    val scrolledPastHeader by remember(scrolled, revealDistance) {
-        derivedStateOf { scrolled.floatValue > revealDistance }
-    }
-
-    // TODO: open your "add word" screen here, for example:
-    // navController.navigateSingle("your_add_word_route")
-    val onAddWord: () -> Unit = {}
 
     Scaffold(
         modifier = modifier,
@@ -151,8 +125,8 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
                         .padding(
                             start = Layout.navGutter,
                             end = Layout.navGutter,
-                            top = 8.dp,
-                            bottom = 10.dp,
+                            top = 4.dp,
+                            bottom = 6.dp,
                         ),
                 ) {
                     FloatingNavigationBar(
@@ -171,8 +145,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(hazeState)
-                    .nestedScroll(scrollTracker),
+                    .hazeSource(hazeState),
             ) {
                 CompositionLocalProvider(
                     LocalBottomBarPadding provides if (showBottomBar) bottomPadding else 0.dp,
@@ -190,73 +163,6 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
                 }
             }
 
-            AnimatedVisibility(
-                visible = showBottomBar && scrolledPastHeader,
-                modifier = Modifier.align(Alignment.TopCenter),
-                enter = fadeIn(tween(Motion.standard)) +
-                        slideInVertically(tween(Motion.standard)) { -it },
-                exit = fadeOut(tween(Motion.fast)) +
-                        slideOutVertically(tween(Motion.fast)) { -it },
-            ) {
-                ScrollTopBar(hazeState = hazeState, onAddWord = onAddWord)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScrollTopBar(
-    hazeState: HazeState,
-    onAddWord: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .hazeEffect(state = hazeState, style = frostStyle())
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Placeholder logo: swap this Box for your own logo image.
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Brush.linearGradient(listOf(NavPurpleOnDark, NavPurple))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "V",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = "VocabForge",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Button(
-            onClick = onAddWord,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = NavPurple,
-                contentColor = Color.White,
-            ),
-            contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("Add word")
         }
     }
 }
@@ -298,14 +204,14 @@ private fun FloatingNavigationBar(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .height(BarHeight)
                 .glass(darkTheme, hazeState, frost)
-                .padding(4.dp),
+                .padding(3.dp),
         ) {
             val itemWidth = maxWidth / pillDestinations.size
             val selectedIndex = pillDestinations.indexOf(selected)
@@ -418,19 +324,21 @@ private fun FloatingNavItem(
                 scaleY = scale
             },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
         Icon(
             imageVector = destination.icon,
             // The visible label already names the tab for screen readers.
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(21.dp),
         )
         Text(
             text = stringResource(destination.labelRes),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.SemiBold,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

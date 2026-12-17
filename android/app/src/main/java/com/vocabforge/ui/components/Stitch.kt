@@ -30,15 +30,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vocabforge.domain.model.LearningState
 import com.vocabforge.domain.model.WordSummary
+import com.vocabforge.navigation.LocalBottomBarPadding
 import com.vocabforge.ui.theme.BrandBright
 import com.vocabforge.ui.theme.BrandDeep
 import com.vocabforge.ui.theme.Easy
@@ -63,24 +68,36 @@ fun StitchScaffold(
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(Space.lg),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val glow = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.background,
+            .background(MaterialTheme.colorScheme.background)
+            // Soft violet light in two corners gives every screen the same atmosphere.
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(glow.copy(alpha = 0.20f), Color.Transparent),
+                        center = Offset(size.width * 0.9f, 0f),
+                        radius = size.width * 0.95f,
                     ),
-                ),
-            ),
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(glow.copy(alpha = 0.10f), Color.Transparent),
+                        center = Offset(0f, size.height * 0.62f),
+                        radius = size.width * 0.9f,
+                    ),
+                )
+            },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.screen)
-                .padding(top = topPadding, bottom = bottomPadding),
+                // The nav bar floats over the content, so scrolling ends above it.
+                .padding(top = topPadding, bottom = bottomPadding + LocalBottomBarPadding.current),
             verticalArrangement = verticalArrangement,
             content = content,
         )
@@ -139,21 +156,7 @@ fun StitchCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .then(clickModifier),
-        shape = shape,
-        color = color,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-        ),
-    ) {
-        Column(content = content)
-    }
+    PremiumCard(modifier = modifier, color = color, shape = shape, onClick = onClick, content = content)
 }
 
 @Composable
@@ -168,8 +171,10 @@ fun GradientCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .violetGlow(shape = shape, elevation = 18.dp, alpha = 0.30f)
             .clip(shape)
             .background(Brush.linearGradient(colors))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .then(clickModifier),
     ) {
         Box(
@@ -199,27 +204,15 @@ fun StitchIconButton(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    Surface(
-        modifier = modifier
-            .size(size)
-            .clip(Radii.md)
-            .clickable(onClick = onClick),
-        shape = Radii.md,
-        color = containerColor,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-        ),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(size * 0.48f),
-            )
-        }
-    }
+    ModernIconButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        containerColor = containerColor,
+        tint = tint,
+    )
 }
 
 @Composable
@@ -230,31 +223,7 @@ fun StitchPrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = Radii.md,
-        color = if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        },
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = text, style = MaterialTheme.typography.labelLarge)
-            if (icon != null) {
-                Spacer(Modifier.width(Space.sm))
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
+    PrimaryButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, icon = icon)
 }
 
 @Composable
@@ -265,31 +234,7 @@ fun StitchSecondaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = Radii.md,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = if (enabled) 0.55f else 0.3f),
-        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-        ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = text, style = MaterialTheme.typography.labelLarge)
-            if (icon != null) {
-                Spacer(Modifier.width(Space.sm))
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
+    SecondaryButton(text = text, onClick = onClick, modifier = modifier, icon = icon, enabled = enabled)
 }
 
 @Composable
@@ -305,25 +250,31 @@ fun StitchChip(
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
         shape = CircleShape,
-        color = when {
-            selected -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+        } else {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
         },
         contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        border = if (selected) null else BorderStroke(
+        border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            },
         ),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
         )
     }
 }
@@ -359,8 +310,9 @@ fun SectionHeader(
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                     .clickable(onClick = onAction)
-                    .padding(horizontal = Space.sm, vertical = Space.xs),
+                    .padding(horizontal = Space.md, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -408,7 +360,7 @@ fun IconBadge(
     tint: Color,
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
-    shape: RoundedCornerShape = Radii.sm,
+    shape: Shape = Radii.sm,
 ) {
     Box(
         modifier = modifier
@@ -491,7 +443,7 @@ fun WordListRow(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(Radii.sm)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -596,22 +548,44 @@ fun CefrBadge(level: String) {
 }
 
 @Composable
-fun EmptyState(text: String, modifier: Modifier = Modifier) {
+fun EmptyState(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    title: String? = null,
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = Radii.lg,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f),
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-        ),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+        border = BorderStroke(1.dp, glassRim()),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(
             modifier = Modifier.padding(Space.lg),
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

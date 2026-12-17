@@ -70,24 +70,24 @@ val HeadlineMedium = TextStyle(
 
 val HeadlineSmall = TextStyle(
     fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 20.sp,
-    lineHeight = 26.sp,
-    letterSpacing = (-0.15).sp,
+    fontWeight = FontWeight.Bold,
+    fontSize = 21.sp,
+    lineHeight = 27.sp,
+    letterSpacing = (-0.2).sp,
 )
 
 val TitleMediumStyle = TextStyle(
     fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 15.sp,
-    lineHeight = 21.sp,
+    fontWeight = FontWeight.Bold,
+    fontSize = 16.sp,
+    lineHeight = 22.sp,
     letterSpacing = 0.sp,
 )
 
 val LabelLargeStyle = TextStyle(
     fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 14.sp,
+    fontWeight = FontWeight.Bold,
+    fontSize = 15.sp,
     lineHeight = 20.sp,
     letterSpacing = 0.1.sp,
 )
@@ -95,25 +95,25 @@ val LabelLargeStyle = TextStyle(
 val LabelMediumStyle = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.SemiBold,
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    letterSpacing = 0.15.sp,
+    fontSize = 13.sp,
+    lineHeight = 18.sp,
+    letterSpacing = 0.1.sp,
 )
 
 val LabelSmallStyle = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.SemiBold,
-    fontSize = 11.sp,
-    lineHeight = 15.sp,
-    letterSpacing = 0.2.sp,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.1.sp,
 )
 
 val SectionLabelStyle = TextStyle(
     fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 11.sp,
-    lineHeight = 15.sp,
-    letterSpacing = 1.1.sp,
+    fontWeight = FontWeight.Bold,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 1.0.sp,
 )
 
 val MonoMedium = TextStyle(
@@ -151,17 +151,17 @@ val VocabForgeTypography = Typography(
     ),
     bodyMedium = TextStyle(
         fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
+        letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
-        letterSpacing = 0.1.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp,
     ),
     labelLarge = LabelLargeStyle,
     labelMedium = LabelMediumStyle,

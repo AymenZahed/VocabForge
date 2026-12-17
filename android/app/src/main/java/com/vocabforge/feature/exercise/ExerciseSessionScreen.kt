@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.domain.exercise.Exercise
 import com.vocabforge.domain.model.ExerciseType
+import com.vocabforge.ui.components.LoadingState
 import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchCard
 import com.vocabforge.ui.components.StitchChip
@@ -82,10 +83,7 @@ fun ExerciseSessionScreen(
     }
 
     when {
-        state.loading -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) { CircularProgressIndicator() }
+        state.loading -> LoadingState(modifier = modifier, message = "Preparing your exercise…")
 
         state.error != null && state.exercises.isEmpty() -> ExerciseLoadError(
             message = state.error.orEmpty(),

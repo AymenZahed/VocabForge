@@ -4,16 +4,16 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,13 +38,12 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,15 +65,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.domain.model.ProgressSummary
 import com.vocabforge.domain.model.WordSummary
+import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.Hairline
+import com.vocabforge.ui.components.IconBadge
 import com.vocabforge.ui.components.MediaImage
+import com.vocabforge.ui.components.PremiumCard
 import com.vocabforge.ui.components.SectionHeader
 import com.vocabforge.ui.components.StitchScaffold
+import com.vocabforge.ui.components.accentBrush
+import com.vocabforge.ui.components.glassRim
+import com.vocabforge.ui.components.violetGlow
 import com.vocabforge.ui.theme.BrandBright
 import com.vocabforge.ui.theme.BrandDeep
 import com.vocabforge.ui.theme.Radii
 import com.vocabforge.ui.theme.SectionLabelStyle
 import com.vocabforge.ui.theme.Space
+
+private val HeroShape = RoundedCornerShape(32.dp)
 
 @Composable
 fun HomeScreen(
@@ -135,81 +142,37 @@ fun HomeScreen(
         else -> "Add a word and VocabForge will build a review plan around it."
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        StitchScaffold(
-            topPadding = Space.md,
-            bottomPadding = 118.dp,
-            verticalArrangement = Arrangement.spacedBy(Space.xl),
-        ) {
-            HomeHeader()
-
-            LearningHero(
-                eyebrow = eyebrow,
-                title = title,
-                body = body,
-                actionLabel = primaryLabel,
-                actionIcon = primaryIcon,
-                onAction = primaryAction,
-                showGoal = hasWords,
-                goalProgress = goalProgress,
-                reviewedToday = due.reviewedToday,
-                goal = goal,
-            )
-
-            ProgressStrip(summary = summary)
-
-            RecentlyAdded(
-                words = recent,
-                onWordClick = onWordClick,
-                onSeeAllWords = onSeeAllWords,
-                onAddWord = onAddWord,
-            )
-
-            LearningResourcesSection()
-        }
-
-        AddWordFab(
-            onClick = onAddWord,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = Space.screen, bottom = Space.lg),
-        )
-    }
-}
-
-@Composable
-private fun HomeHeader() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    // The scaffold already leaves room for the floating navigation bar.
+    StitchScaffold(
+        modifier = modifier,
+        topPadding = Space.md,
+        verticalArrangement = Arrangement.spacedBy(Space.xl),
     ) {
-        Surface(
-            modifier = Modifier.size(38.dp),
-            shape = Radii.sm,
-            color = MaterialTheme.colorScheme.primary,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.MenuBook,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                text = "VocabForge",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = "VOCABULARY STUDIO",
-                style = SectionLabelStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        AppHeader(onAddWord = onAddWord)
+
+        LearningHero(
+            eyebrow = eyebrow,
+            title = title,
+            body = body,
+            actionLabel = primaryLabel,
+            actionIcon = primaryIcon,
+            onAction = primaryAction,
+            showGoal = hasWords,
+            goalProgress = goalProgress,
+            reviewedToday = due.reviewedToday,
+            goal = goal,
+        )
+
+        ProgressStrip(summary = summary)
+
+        RecentlyAdded(
+            words = recent,
+            onWordClick = onWordClick,
+            onSeeAllWords = onSeeAllWords,
+            onAddWord = onAddWord,
+        )
+
+        LearningResourcesSection()
     }
 }
 
@@ -229,8 +192,10 @@ private fun LearningHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Radii.xl)
-            .background(BrandDeep),
+            .violetGlow(HeroShape, elevation = 22.dp, alpha = 0.40f)
+            .clip(HeroShape)
+            .background(BrandDeep)
+            .border(1.dp, Color.White.copy(alpha = 0.18f), HeroShape),
     ) {
         AnimatedHeroBackground()
 
@@ -239,18 +204,22 @@ private fun LearningHero(
             verticalArrangement = Arrangement.spacedBy(Space.md),
         ) {
             Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = Space.md, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .background(BrandBright, CircleShape),
+                        .background(Color.White, CircleShape),
                 )
                 Text(
                     text = eyebrow,
                     style = SectionLabelStyle,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = Color.White.copy(alpha = 0.92f),
                 )
             }
 
@@ -262,38 +231,40 @@ private fun LearningHero(
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color.White.copy(alpha = 0.86f),
             )
 
-            Surface(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = Space.xs)
-                    .clip(Radii.md)
+                    .height(54.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
                     .clickable(onClick = onAction),
-                shape = Radii.md,
-                color = Color.White,
-                contentColor = BrandDeep,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = Space.lg, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(Modifier.width(Space.sm))
-                    Icon(
-                        imageVector = actionIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BrandDeep,
+                )
+                Spacer(Modifier.width(Space.sm))
+                Icon(
+                    imageVector = actionIcon,
+                    contentDescription = null,
+                    tint = BrandDeep,
+                    modifier = Modifier.size(18.dp),
+                )
             }
 
             if (showGoal) {
+                val animatedGoalProgress by animateFloatAsState(
+                    targetValue = goalProgress,
+                    animationSpec = tween(700),
+                    label = "heroGoalProgress",
+                )
                 Column(
                     modifier = Modifier.padding(top = Space.xs),
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
@@ -305,28 +276,32 @@ private fun LearningHero(
                     ) {
                         Text(
                             text = "Today's goal",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.58f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.80f),
                         )
                         Text(
                             text = "$reviewedToday / $goal reviews",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
                         )
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(8.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f)),
+                            .background(Color.White.copy(alpha = 0.18f)),
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(goalProgress)
-                                .height(4.dp)
+                                .fillMaxWidth(animatedGoalProgress)
+                                .height(8.dp)
                                 .clip(CircleShape)
-                                .background(Color.White),
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(BrandBright, Color.White),
+                                    ),
+                                ),
                         )
                     }
                 }
@@ -350,9 +325,9 @@ private fun AnimatedHeroBackground() {
 
     val palette = listOf(
         BrandDeep,
-        Color(0xFF263F8F),
-        Color(0xFF4C2E9A),
-        Color(0xFF136A67),
+        Color(0xFF4A2FA8),
+        Color(0xFF7650E8),
+        Color(0xFF9A7BFF),
         BrandDeep,
     )
 
@@ -407,88 +382,66 @@ private fun AnimatedHeroBackground() {
 
 @Composable
 private fun ProgressStrip(summary: ProgressSummary) {
-    Surface(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        shape = Radii.lg,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-        ),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-        Row(
-            modifier = Modifier.padding(vertical = Space.md, horizontal = Space.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CompactMetric(
-                icon = Icons.Outlined.School,
-                value = summary.totalWords.toString(),
-                label = "words",
-                modifier = Modifier.weight(1f),
-            )
-            MetricDivider()
-            CompactMetric(
-                icon = Icons.Outlined.LocalFireDepartment,
-                value = summary.streakDays.toString(),
-                label = "day streak",
-                modifier = Modifier.weight(1f),
-            )
-            MetricDivider()
-            CompactMetric(
-                icon = Icons.AutoMirrored.Outlined.TrendingUp,
-                value = if (summary.totalReviews == 0) "—" else "${summary.accuracyPercent}%",
-                label = "accuracy",
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactMetric(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+        MetricTile(
+            icon = Icons.Outlined.School,
+            value = summary.totalWords.toString(),
+            label = "Words",
+            modifier = Modifier.weight(1f),
+        )
+        MetricTile(
+            icon = Icons.Outlined.LocalFireDepartment,
+            value = summary.streakDays.toString(),
+            label = "Day streak",
+            modifier = Modifier.weight(1f),
+        )
+        MetricTile(
+            icon = Icons.AutoMirrored.Outlined.TrendingUp,
+            value = if (summary.totalReviews == 0) "—" else "${summary.accuracyPercent}%",
+            label = "Accuracy",
+            modifier = Modifier.weight(1f),
         )
     }
 }
 
 @Composable
-private fun MetricDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(28.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-    )
+private fun MetricTile(
+    icon: ImageVector,
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    PremiumCard(modifier = modifier, shape = Radii.lg) {
+        Column(
+            modifier = Modifier.padding(Space.md),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            IconBadge(
+                icon = icon,
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                tint = MaterialTheme.colorScheme.primary,
+                size = 34.dp,
+                shape = CircleShape,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -498,7 +451,7 @@ private fun RecentlyAdded(
     onSeeAllWords: () -> Unit,
     onAddWord: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
         SectionHeader(
             title = stringResource(R.string.home_recent_words),
             actionText = "Library",
@@ -512,7 +465,7 @@ private fun RecentlyAdded(
             )
         } else {
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 itemsIndexed(
                     items = words,
@@ -533,58 +486,52 @@ private fun RecentWordTile(
     word: WordSummary,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .width(112.dp)
-            .clickable(onClick = onClick),
+    PremiumCard(
+        modifier = Modifier.width(132.dp),
         shape = Radii.lg,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        onClick = onClick,
     ) {
-        Column {
-            if (word.imagePath.isNotBlank() || word.imageRemoteUrl.isNotBlank()) {
-                MediaImage(
-                    localPath = word.imagePath,
-                    remoteUrl = word.imageRemoteUrl,
-                    fallbackText = word.word,
-                    height = 74.dp,
-                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(74.dp)
-                        .background(
-                            Brush.linearGradient(listOf(BrandDeep, BrandBright)),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = word.word.take(1).uppercase(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+        if (word.imagePath.isNotBlank() || word.imageRemoteUrl.isNotBlank()) {
+            MediaImage(
+                localPath = word.imagePath,
+                remoteUrl = word.imageRemoteUrl,
+                fallbackText = word.word,
+                height = 88.dp,
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp)
+                    .background(Brush.linearGradient(listOf(BrandDeep, BrandBright))),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = word.word,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = word.word.take(1).uppercase(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
                 )
-                if (word.phonetic.isNotBlank()) {
-                    Text(
-                        text = word.phonetic,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+            }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = word.word,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (word.phonetic.isNotBlank()) {
+                Text(
+                    text = word.phonetic,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -596,27 +543,25 @@ private fun EmptyHomeState(
     body: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = Radii.lg,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-    ) {
+    PremiumCard(shape = Radii.lg, onClick = onClick) {
         Row(
             modifier = Modifier.padding(Space.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {
-            Icon(
-                Icons.Outlined.Add,
-                contentDescription = null,
+            IconBadge(
+                icon = Icons.Outlined.Add,
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+                size = 44.dp,
+                shape = CircleShape,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Text(
                     body,
                     style = MaterialTheme.typography.bodySmall,
@@ -627,7 +572,7 @@ private fun EmptyHomeState(
                 Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -697,94 +642,78 @@ private fun LearningResourcesSection() {
         )
 
         learningResources.firstOrNull()?.let { featured ->
-            Surface(
+            val featuredShape = Radii.xl
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(Radii.xl)
-                    .clickable { openResource(featured.url) },
-                shape = Radii.xl,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.tertiaryContainer,
-                                ),
+                    .clip(featuredShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                             ),
-                        )
-                        .padding(Space.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.md),
+                        ),
+                    )
+                    .border(1.dp, glassRim(1.4f), featuredShape)
+                    .clickable { openResource(featured.url) }
+                    .padding(Space.lg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .violetGlow(CircleShape, elevation = 10.dp, alpha = 0.30f)
+                        .clip(CircleShape)
+                        .background(accentBrush()),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = featured.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            text = featured.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Text(
-                            text = featured.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                        )
-                        Text(
-                            text = featured.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
-                        )
-                    }
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                        imageVector = featured.icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.62f),
-                        modifier = Modifier.size(13.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = featured.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = featured.category,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = featured.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = Radii.lg,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-            ),
-        ) {
-            Column {
-                learningResources.drop(1).forEachIndexed { index, resource ->
-                    if (index > 0) {
-                        Hairline(modifier = Modifier.padding(start = 68.dp))
-                    }
-                    LearningResourceRow(
-                        resource = resource,
-                        onClick = { openResource(resource.url) },
-                    )
+        PremiumCard(shape = Radii.lg) {
+            learningResources.drop(1).forEachIndexed { index, resource ->
+                if (index > 0) {
+                    Hairline(modifier = Modifier.padding(start = 74.dp))
                 }
+                LearningResourceRow(
+                    resource = resource,
+                    onClick = { openResource(resource.url) },
+                )
             }
         }
     }
@@ -799,23 +728,17 @@ private fun LearningResourceRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = Space.md, vertical = Space.md),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer, Radii.sm),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = resource.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        IconBadge(
+            icon = resource.icon,
+            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+            tint = MaterialTheme.colorScheme.primary,
+            size = 44.dp,
+            shape = CircleShape,
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -836,7 +759,7 @@ private fun LearningResourceRow(
             )
             Text(
                 text = resource.category,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -845,48 +768,8 @@ private fun LearningResourceRow(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.size(11.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(12.dp),
         )
-    }
-}
-
-@Composable
-private fun AddWordFab(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .size(58.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.34f),
-        contentColor = BrandBright,
-        border = BorderStroke(1.dp, BrandBright.copy(alpha = 0.62f)),
-        shadowElevation = 12.dp,
-        tonalElevation = 0.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                BrandBright.copy(alpha = 0.2f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = "Add Word",
-                tint = BrandBright,
-                modifier = Modifier.size(28.dp),
-            )
-        }
     }
 }

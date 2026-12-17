@@ -62,6 +62,8 @@ import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.MeaningDetails
 import com.vocabforge.domain.model.WordDetails
 import com.vocabforge.ui.components.CefrBadge
+import com.vocabforge.ui.components.ErrorState
+import com.vocabforge.ui.components.LoadingState
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.MediaImage
 import com.vocabforge.ui.components.SectionHeader
@@ -99,30 +101,16 @@ fun WordDetailScreen(
     }
 
     when {
-        loading && details == null -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) { CircularProgressIndicator() }
+        loading && details == null -> LoadingState(modifier = modifier, message = "Loading word…")
 
         details == null -> Box(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize().padding(Space.screen),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.md),
-            ) {
-                Text(
-                    error ?: "Word not found.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                StitchSecondaryButton(
-                    text = "Try again",
-                    onClick = viewModel::refresh,
-                    modifier = Modifier.width(180.dp),
-                )
-            }
+            ErrorState(
+                message = error ?: "Word not found.",
+                onRetry = viewModel::refresh,
+            )
         }
 
         details != null -> {

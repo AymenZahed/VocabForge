@@ -52,7 +52,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.domain.model.LearningState
+import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.EmptyState
+import com.vocabforge.ui.components.ModernTextField
+import com.vocabforge.ui.components.SearchBar
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionLabel
@@ -93,20 +96,14 @@ fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                Spacer(Modifier.height(Space.lg))
+                Spacer(Modifier.height(Space.md))
+                AppHeader(onAddWord = onAddWord)
                 PageHeader(
                     title = stringResource(R.string.words_title),
                     subtitle = if (words.isEmpty()) {
                         "Your personal vocabulary collection."
                     } else {
                         "${words.size} ${if (words.size == 1) "entry" else "entries"} in view"
-                    },
-                    trailing = {
-                        StitchIconButton(
-                            icon = Icons.Outlined.Add,
-                            contentDescription = "Add a new word",
-                            onClick = onAddWord,
-                        )
                     },
                 )
                 SearchField(query = query, onQueryChange = viewModel::setQuery)
@@ -202,26 +199,6 @@ fun LibraryScreen(
                         WordListRow(word = word, onClick = { onWordClick(word.vocabularyId) })
                     }
                 }
-            }
-        }
-
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = Space.screen, bottom = Space.xl)
-                .clickable(onClick = onAddWord),
-            shape = Radii.md,
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            shadowElevation = 5.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Add", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -323,19 +300,16 @@ fun LibraryScreen(
             },
             title = { Text("New collection") },
             text = {
-                OutlinedTextField(
+                ModernTextField(
                     value = newCollectionName,
                     onValueChange = { newCollectionName = it },
-                    label = { Text("Name") },
-                    shape = Radii.sm,
-                    singleLine = true,
+                    label = "Name",
                     isError = collectionError != null || (newCollectionName.isNotEmpty() && !validName),
-                    supportingText = {
-                        when {
-                            collectionError != null -> Text(collectionError.orEmpty())
-                            newCollectionName.isNotEmpty() && !validName ->
-                                Text("Enter a collection name.")
-                        }
+                    supportingText = when {
+                        collectionError != null -> collectionError.orEmpty()
+                        newCollectionName.isNotEmpty() && !validName ->
+                            "Enter a collection name."
+                        else -> null
                     },
                 )
             },
@@ -366,27 +340,10 @@ fun LibraryScreen(
 
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
-    OutlinedTextField(
+    SearchBar(
         value = query,
         onValueChange = onQueryChange,
-        leadingIcon = {
-            Icon(
-                Icons.Outlined.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-        placeholder = { Text("Search word, meaning, translation…") },
-        singleLine = true,
-        shape = Radii.md,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        modifier = Modifier.fillMaxWidth(),
+        placeholder = "Search word, meaning, translation…",
     )
 }
 
