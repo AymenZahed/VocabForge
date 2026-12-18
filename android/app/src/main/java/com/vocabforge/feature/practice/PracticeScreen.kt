@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.vocabforge.R
 import com.vocabforge.domain.model.ExerciseType
 import com.vocabforge.feature.exercise.ExerciseSessionViewModel
-import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.GradientCard
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.PageHeader
@@ -140,12 +139,10 @@ private val groups = listOf(
 fun PracticeScreen(
     onStartMode: (String) -> Unit,
     onStartReview: () -> Unit,
-    onAddWord: () -> Unit,
     modifier: Modifier = Modifier,
     onStats: () -> Unit,
 ) {
-    StitchScaffold(modifier = modifier, topPadding = Space.md, bottomPadding = Space.xxl) {
-        AppHeader(onAddWord = onAddWord)
+    StitchScaffold(modifier = modifier, topPadding = Space.xs, bottomPadding = Space.xxl) {
         PageHeader(
             title = stringResource(R.string.practice_title),
             subtitle = "Choose a way to retrieve what you are learning.",

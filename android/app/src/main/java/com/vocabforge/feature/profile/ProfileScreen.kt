@@ -78,7 +78,6 @@ import com.vocabforge.data.backup.ImportResult
 import com.vocabforge.domain.model.PreferredAccent
 import com.vocabforge.domain.model.ThemeMode
 import com.vocabforge.feature.settings.SettingsViewModel
-import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.ModernTextField
 import com.vocabforge.ui.components.PageHeader
@@ -99,7 +98,6 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
-    onAddWord: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -211,8 +209,7 @@ fun ProfileScreen(
         }
     }
 
-    StitchScaffold(modifier = modifier, topPadding = Space.md, bottomPadding = Space.xxl) {
-        AppHeader(onAddWord = onAddWord)
+    StitchScaffold(modifier = modifier, topPadding = Space.xs, bottomPadding = Space.xxl) {
         ProfileHeader()
 
         Surface(

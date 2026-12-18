@@ -52,7 +52,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.domain.model.LearningState
-import com.vocabforge.ui.components.AppHeader
+import com.vocabforge.navigation.LocalTopBarPadding
 import com.vocabforge.ui.components.EmptyState
 import com.vocabforge.ui.components.ModernTextField
 import com.vocabforge.ui.components.SearchBar
@@ -96,8 +96,7 @@ fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                Spacer(Modifier.height(Space.md))
-                AppHeader(onAddWord = onAddWord)
+                Spacer(Modifier.height(LocalTopBarPadding.current))
                 PageHeader(
                     title = stringResource(R.string.words_title),
                     subtitle = if (words.isEmpty()) {

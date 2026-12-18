@@ -74,6 +74,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawBehind
+import com.vocabforge.ui.components.AppHeader
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -88,11 +93,15 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
 private val BarHeight = 56.dp
+private val HeaderGap = 4.dp
 private val NavPurple = Color(0xFF7650E8)
 private val NavPurpleOnDark = Color(0xFFAD91FF)
 
 /** Space the floating bar covers. Scrolling screens add it below their last item. */
 val LocalBottomBarPadding = compositionLocalOf { 0.dp }
+
+/** Space the floating header covers. Screens add it above their first item. */
+val LocalTopBarPadding = compositionLocalOf { 0.dp }
 
 @Composable
 fun VocabForgeApp(modifier: Modifier = Modifier) {
@@ -106,6 +115,12 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
 
     // Content that is blurred behind both bars.
     val hazeState = remember { HazeState() }
+
+    val onAddWord: () -> Unit = { navController.navigateSingle(AppRoutes.ADD_WORD) }
+
+    // Height of the floating header, measured so screens can start below it.
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeight = with(LocalDensity.current) { headerHeightPx.toDp() }
 
     Scaffold(
         modifier = modifier,
@@ -149,6 +164,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
             ) {
                 CompositionLocalProvider(
                     LocalBottomBarPadding provides if (showBottomBar) bottomPadding else 0.dp,
+                    LocalTopBarPadding provides if (showBottomBar) (headerHeight - innerPadding.calculateTopPadding()).coerceAtLeast(0.dp) + HeaderGap else 0.dp,
                 ) {
                     VocabForgeNavHost(
                         navController = navController,
@@ -163,7 +179,51 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
                 }
             }
 
+            // The top bar spans the full width and blurs whatever scrolls beneath it.
+            AnimatedVisibility(
+                visible = showBottomBar,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(tween(Motion.standard)) +
+                        slideInVertically(tween(Motion.standard)) { -it },
+                exit = fadeOut(tween(Motion.fast)) +
+                        slideOutVertically(tween(Motion.fast)) { -it },
+            ) {
+                AppTopBar(
+                    hazeState = hazeState,
+                    onAddWord = onAddWord,
+                    onMeasured = { headerHeightPx = it },
+                )
+            }
         }
+    }
+}
+
+/** Full-width top app bar. It blurs the page that scrolls beneath it. */
+@Composable
+private fun AppTopBar(
+    hazeState: HazeState,
+    onAddWord: () -> Unit,
+    onMeasured: (Int) -> Unit,
+) {
+    val frost = frostStyle()
+    val line = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { onMeasured(it.height) }
+            .hazeEffect(state = hazeState, style = frost)
+            .drawBehind {
+                drawLine(
+                    color = line,
+                    start = Offset(0f, size.height),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .statusBarsPadding()
+            .padding(horizontal = Layout.navGutter, vertical = 8.dp),
+    ) {
+        AppHeader(onAddWord = onAddWord)
     }
 }
 
@@ -189,9 +249,7 @@ private fun FloatingNavigationBar(
     val haptics = LocalHapticFeedback.current
     val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val accent = if (darkTheme) NavPurpleOnDark else NavPurple
-    // The last destination gets its own round button; the rest share the pill.
-    val sideDestination = TopLevelDestination.entries.last()
-    val pillDestinations = TopLevelDestination.entries.dropLast(1)
+    val destinations = TopLevelDestination.entries
 
     val select: (TopLevelDestination) -> Unit = { destination ->
         if (destination != selected) {
@@ -200,70 +258,47 @@ private fun FloatingNavigationBar(
         onSelect(destination)
     }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            .height(BarHeight)
+            .glass(darkTheme, hazeState, frost)
+            .padding(3.dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BoxWithConstraints(
+        val itemWidth = maxWidth / destinations.size
+        val selectedIndex = destinations.indexOf(selected).coerceAtLeast(0)
+        val indicatorX by animateDpAsState(
+            targetValue = itemWidth * selectedIndex,
+            animationSpec = spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            label = "navIndicatorX",
+        )
+
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .height(BarHeight)
-                .glass(darkTheme, hazeState, frost)
-                .padding(3.dp),
-        ) {
-            val itemWidth = maxWidth / pillDestinations.size
-            val selectedIndex = pillDestinations.indexOf(selected)
-            val indicatorX by animateDpAsState(
-                targetValue = itemWidth *
-                        (if (selectedIndex >= 0) selectedIndex else pillDestinations.lastIndex),
-                animationSpec = spring(
-                    dampingRatio = 0.82f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                label = "navIndicatorX",
-            )
-            val indicatorAlpha by animateFloatAsState(
-                targetValue = if (selectedIndex >= 0) 1f else 0f,
-                animationSpec = tween(Motion.standard),
-                label = "navIndicatorAlpha",
-            )
+                .offset { IntOffset(indicatorX.roundToPx(), 0) }
+                .width(itemWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(selectionColor(darkTheme)),
+        )
 
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(indicatorX.roundToPx(), 0) }
-                    .width(itemWidth)
-                    .fillMaxHeight()
-                    .graphicsLayer { alpha = indicatorAlpha }
-                    .clip(CircleShape)
-                    .background(selectionColor(darkTheme)),
-            )
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                pillDestinations.forEach { destination ->
-                    FloatingNavItem(
-                        destination = destination,
-                        selected = destination == selected,
-                        accent = accent,
-                        onClick = { select(destination) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
+        Row(modifier = Modifier.fillMaxSize()) {
+            destinations.forEach { destination ->
+                FloatingNavItem(
+                    destination = destination,
+                    selected = destination == selected,
+                    accent = accent,
+                    onClick = { select(destination) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
             }
         }
-
-        FloatingNavItem(
-            destination = sideDestination,
-            selected = sideDestination == selected,
-            accent = accent,
-            onClick = { select(sideDestination) },
-            modifier = Modifier
-                .size(BarHeight)
-                .glass(darkTheme, hazeState, frost),
-        )
     }
 }
 

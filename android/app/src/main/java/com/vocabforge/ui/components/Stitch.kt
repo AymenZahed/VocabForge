@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.vocabforge.domain.model.LearningState
 import com.vocabforge.domain.model.WordSummary
 import com.vocabforge.navigation.LocalBottomBarPadding
+import com.vocabforge.navigation.LocalTopBarPadding
 import com.vocabforge.ui.theme.BrandBright
 import com.vocabforge.ui.theme.BrandDeep
 import com.vocabforge.ui.theme.Easy
@@ -97,7 +98,10 @@ fun StitchScaffold(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.screen)
                 // The nav bar floats over the content, so scrolling ends above it.
-                .padding(top = topPadding, bottom = bottomPadding + LocalBottomBarPadding.current),
+                .padding(
+                    top = topPadding + LocalTopBarPadding.current,
+                    bottom = bottomPadding + LocalBottomBarPadding.current,
+                ),
             verticalArrangement = verticalArrangement,
             content = content,
         )

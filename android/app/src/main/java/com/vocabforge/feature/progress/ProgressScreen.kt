@@ -44,7 +44,6 @@ import com.vocabforge.domain.model.SkillStat
 import com.vocabforge.domain.model.SkillType
 import com.vocabforge.ui.components.EmptyState
 import com.vocabforge.ui.components.Hairline
-import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionHeader
 import com.vocabforge.ui.components.SectionLabel
@@ -60,14 +59,12 @@ import com.vocabforge.ui.theme.Success
 fun ProgressScreen(
     onWordClick: (Long) -> Unit,
     onHistoryClick: () -> Unit,
-    onAddWord: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProgressViewModel = hiltViewModel(),
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
 
-    StitchScaffold(modifier = modifier, topPadding = Space.md, bottomPadding = Space.xxl) {
-        AppHeader(onAddWord = onAddWord)
+    StitchScaffold(modifier = modifier, topPadding = Space.xs, bottomPadding = Space.xxl) {
         PageHeader(
             title = stringResource(R.string.progress_title),
             subtitle = "Honest measures of recognition, recall and production.",

@@ -62,18 +62,16 @@ fun VocabForgeNavHost(
                 onStartMode = { navController.navigateSingle(AppRoutes.exercise(it)) },
                 onStartReview = { navController.navigateSingle(AppRoutes.REVIEW) },
                 onStats = { navController.navigateToTopLevel(TopLevelDestination.Progress) },
-                onAddWord = { navController.navigateSingle(AppRoutes.ADD_WORD) },
             )
         }
         composable(TopLevelDestination.Progress.route) {
             ProgressScreen(
                 onWordClick = { navController.navigateSingle(AppRoutes.wordDetail(it)) },
                 onHistoryClick = { navController.navigateSingle(AppRoutes.HISTORY) },
-                onAddWord = { navController.navigateSingle(AppRoutes.ADD_WORD) },
             )
         }
         composable(TopLevelDestination.Profile.route) {
-            ProfileScreen(onAddWord = { navController.navigateSingle(AppRoutes.ADD_WORD) })
+            ProfileScreen()
         }
         composable(AppRoutes.HISTORY) {
             ReviewHistoryScreen(

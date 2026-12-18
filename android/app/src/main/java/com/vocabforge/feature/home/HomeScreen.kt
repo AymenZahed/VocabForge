@@ -65,7 +65,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.domain.model.ProgressSummary
 import com.vocabforge.domain.model.WordSummary
-import com.vocabforge.ui.components.AppHeader
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.IconBadge
 import com.vocabforge.ui.components.MediaImage
@@ -145,11 +144,9 @@ fun HomeScreen(
     // The scaffold already leaves room for the floating navigation bar.
     StitchScaffold(
         modifier = modifier,
-        topPadding = Space.md,
+        topPadding = Space.xs,
         verticalArrangement = Arrangement.spacedBy(Space.xl),
     ) {
-        AppHeader(onAddWord = onAddWord)
-
         LearningHero(
             eyebrow = eyebrow,
             title = title,
