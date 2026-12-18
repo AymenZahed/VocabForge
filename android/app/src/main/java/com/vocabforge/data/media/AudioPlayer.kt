@@ -22,27 +22,43 @@ class AudioPlayer @Inject constructor(
     private var mediaPlayer: MediaPlayer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var pendingSpeak: String? = null
 
     init {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.UK
+                val languageResult = tts?.setLanguage(Locale.UK)
+                    ?: TextToSpeech.LANG_NOT_SUPPORTED
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    tts?.language = Locale.ENGLISH
+                }
                 ttsReady = true
+                pendingSpeak?.let { text ->
+                    pendingSpeak = null
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vocabforge")
+                }
             }
         }
     }
 
-    fun playFile(path: String, onComplete: () -> Unit = {}) {
-        val file = storage.resolve(path) ?: return
-        playPrepared(file, onComplete)
+    /** Returns true when playback actually started. */
+    fun playFile(path: String, onComplete: () -> Unit = {}): Boolean {
+        val file = storage.resolve(path) ?: return false
+        return playPrepared(file, onComplete)
     }
 
-    fun playRemote(url: String, onComplete: () -> Unit = {}) {
-        if (url.isBlank()) return
+    fun playRemote(url: String, fallbackText: String? = null, onComplete: () -> Unit = {}) {
+        if (url.isBlank()) {
+            fallbackText?.let { speak(it) }
+            return
+        }
         scope.launch {
             val file = downloadToCache(url)
-            if (file != null) {
-                scope.launch(Dispatchers.Main) { playPrepared(file, onComplete) }
+            scope.launch(Dispatchers.Main) {
+                val started = file != null && playPrepared(file, onComplete)
+                if (!started) fallbackText?.let { speak(it) }
             }
         }
     }
@@ -51,6 +67,9 @@ class AudioPlayer @Inject constructor(
         if (text.isBlank()) return
         if (ttsReady) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vocabforge")
+        } else {
+            // TTS initializes asynchronously; queue instead of dropping the request.
+            pendingSpeak = text
         }
     }
 
@@ -60,12 +79,13 @@ class AudioPlayer @Inject constructor(
             release()
         }
         mediaPlayer = null
+        pendingSpeak = null
         tts?.stop()
     }
 
-    private fun playPrepared(file: File, onComplete: () -> Unit) {
+    private fun playPrepared(file: File, onComplete: () -> Unit): Boolean {
         stop()
-        runCatching {
+        return runCatching {
             val player = MediaPlayer()
             player.setDataSource(file.absolutePath)
             player.setOnCompletionListener {
@@ -76,13 +96,15 @@ class AudioPlayer @Inject constructor(
             player.prepare()
             player.start()
             mediaPlayer = player
-        }
+            true
+        }.getOrDefault(false)
     }
 
     private fun downloadToCache(url: String): File? = runCatching {
         val name = url.hashCode().toString() + "." + url.substringAfterLast('.', "mp3").take(4)
         val file = File(storage.cacheDirectory(), name)
-        if (file.exists()) return file
+        if (file.exists() && file.length() > 0) return file
+        if (file.exists()) file.delete()
         val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000

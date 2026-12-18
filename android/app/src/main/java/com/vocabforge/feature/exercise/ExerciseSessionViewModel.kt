@@ -17,6 +17,7 @@ import com.vocabforge.domain.exercise.matchingCorrect
 import com.vocabforge.domain.model.CardType
 import com.vocabforge.domain.model.ExerciseType
 import com.vocabforge.domain.model.PracticeCard
+import com.vocabforge.domain.model.SkillType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,8 @@ data class ExerciseSessionUiState(
     val feedback: Boolean? = null,
     val hint: String? = null,
     val retryUsed: Boolean = false,
+    /** Spelling only: the correct spelling is shown after a correct answer, a second miss, or "Show answer". */
+    val spellingRevealed: Boolean = false,
     val correctCount: Int = 0,
     val finished: Boolean = false,
     val recording: Boolean = false,
@@ -84,13 +87,24 @@ class ExerciseSessionViewModel @Inject constructor(
                 }
                 val random = Random(System.nanoTime())
                 val shuffled = cards.filter { it.cardType == CardType.RECOGNITION }.shuffled(random)
-                val session = (if (shuffled.isEmpty()) cards else shuffled)
-                    .take(settings.sessionSize)
                 val skillSignals = cards.associate { card ->
                     card.meaningId to studyRepository.skillsForMeaning(card.meaningId).map {
                         SkillSignal(it.skillType, it.attempts, it.correct)
                     }
                 }
+                val candidates = if (shuffled.isEmpty()) cards else shuffled
+                // Spelling starts with the words the learner has spelled least, or never.
+                val ordered = if (mode == ExerciseType.SPELLING.name) {
+                    candidates.sortedBy { card ->
+                        skillSignals[card.meaningId].orEmpty()
+                            .firstOrNull { it.skill == SkillType.SPELLING && it.attempts > 0 }
+                            ?.let { it.correct.toDouble() / it.attempts }
+                            ?: -1.0
+                    }
+                } else {
+                    candidates
+                }
+                val session = ordered.take(settings.sessionSize)
                 val exercises = session.mapIndexed { index, card ->
                     val type = if (mode == MODE_ADAPTIVE) {
                         val skills = skillSignals[card.meaningId].orEmpty()
@@ -177,7 +191,7 @@ class ExerciseSessionViewModel @Inject constructor(
         val state = _state.value
         if (state.feedback != false || state.retryUsed) return
         _state.value = state.copy(
-            input = if (state.current?.type == ExerciseType.SENTENCE_CONSTRUCTION) state.input else "",
+            input = if (state.current?.type?.let { it in KEEP_INPUT_ON_RETRY } == true) state.input else "",
             feedback = null,
             hint = null,
             retryUsed = true,
@@ -187,13 +201,29 @@ class ExerciseSessionViewModel @Inject constructor(
         )
     }
 
+    /** Spelling only: give up on retrying and show the correct spelling. */
+    fun revealSpelling() {
+        val state = _state.value
+        if (state.current?.type != ExerciseType.SPELLING || state.feedback != false) return
+        _state.value = state.copy(spellingRevealed = true)
+    }
+
     fun playExerciseAudio() {
         val exercise = _state.value.current ?: return
-        when {
-            exercise.audioPath.isNotBlank() -> audioPlayer.playFile(exercise.audioPath)
-            exercise.audioUrl.isNotBlank() -> audioPlayer.playRemote(exercise.audioUrl)
-            else -> audioPlayer.speak(exercise.word)
+        if (exercise.speakText.isNotBlank()) {
+            audioPlayer.speak(exercise.speakText)
+            return
         }
+        // Fall through to the next source when a file is missing/unplayable
+        // instead of failing silently.
+        if (exercise.audioPath.isNotBlank() && audioPlayer.playFile(exercise.audioPath)) {
+            return
+        }
+        if (exercise.audioUrl.isNotBlank()) {
+            audioPlayer.playRemote(exercise.audioUrl, fallbackText = exercise.word)
+            return
+        }
+        audioPlayer.speak(exercise.word)
     }
 
     fun startRecording() {
@@ -265,6 +295,8 @@ class ExerciseSessionViewModel @Inject constructor(
     fun next() {
         val state = _state.value
         if (state.feedback == null || state.saving) return
+        // After a first spelling miss the learner must retry or ask for the answer first.
+        if (state.current?.type == ExerciseType.SPELLING && !state.spellingRevealed) return
         if (state.recording) {
             runCatching { audioRecorder.stop() }
         }
@@ -283,6 +315,7 @@ class ExerciseSessionViewModel @Inject constructor(
                 feedback = null,
                 hint = null,
                 retryUsed = false,
+                spellingRevealed = false,
                 recording = false,
                 recordingPath = null,
                 error = null,
@@ -310,6 +343,7 @@ class ExerciseSessionViewModel @Inject constructor(
                     feedback = correct,
                     hint = if (correct) null else exercise.errorHint(answer),
                     correctCount = state.correctCount + if (correct) 1 else 0,
+                    spellingRevealed = exercise.type == ExerciseType.SPELLING && (correct || state.retryUsed),
                     input = if (exercise.type == ExerciseType.SENTENCE_CONSTRUCTION) state.input else answer,
                 )
             } catch (error: Exception) {
@@ -337,10 +371,12 @@ class ExerciseSessionViewModel @Inject constructor(
         ExerciseType.PRONUNCIATION.name -> "Pronunciation"
         ExerciseType.COLLOCATION.name -> "Collocations"
         ExerciseType.CONTEXTUAL.name -> "In context"
+        ExerciseType.SPELLING.name -> "Spelling"
         else -> "Practice"
     }
 
     companion object {
         const val MODE_ADAPTIVE = "ADAPTIVE"
+        private val KEEP_INPUT_ON_RETRY = setOf(ExerciseType.SENTENCE_CONSTRUCTION, ExerciseType.SPELLING)
     }
 }

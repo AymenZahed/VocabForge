@@ -199,7 +199,12 @@ fun ProgressScreen(
                     it.skill in setOf(SkillType.RECOGNITION, SkillType.LISTENING)
                 }.weightedAccuracy()
                 val productive = summary.skillStats.filter {
-                    it.skill in setOf(SkillType.RECALL, SkillType.PRODUCTION, SkillType.PRONUNCIATION)
+                    it.skill in setOf(
+                        SkillType.RECALL,
+                        SkillType.PRODUCTION,
+                        SkillType.PRONUNCIATION,
+                        SkillType.SPELLING,
+                    )
                 }.weightedAccuracy()
                 ModeMetric(
                     title = "Receptive",
@@ -604,6 +609,7 @@ private fun SkillType.displayName(): String = when (this) {
     SkillType.PRODUCTION -> "Production"
     SkillType.LISTENING -> "Listening"
     SkillType.PRONUNCIATION -> "Pronunciation"
+    SkillType.SPELLING -> "Spelling"
 }
 
 private fun List<SkillStat>.weightedAccuracy(): Int? {

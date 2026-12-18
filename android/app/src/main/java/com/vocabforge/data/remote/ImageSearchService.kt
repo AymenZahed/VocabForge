@@ -39,9 +39,10 @@ class ImageSearchService @Inject constructor(
             }.awaitAll()
         }
         val merged = merger.merge(providerOutcomes.flatMap { it.images })
-        val images = merged
+        val filtered = merged
             .filter { it.confidence != ImageConfidence.LOW && it.relevance >= MIN_RELEVANCE }
             .take(MAX_RESULTS)
+        val images = filtered.ifEmpty { merged.take(MAX_RESULTS) }
         val failures = providerOutcomes.flatMap { it.failures }
         val successfulProviders = providerOutcomes
             .filter { it.successful }

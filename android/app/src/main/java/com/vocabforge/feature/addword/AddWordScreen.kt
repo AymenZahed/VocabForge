@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.NewMediaInput
 import com.vocabforge.domain.model.NewWordInput
 import com.vocabforge.data.remote.AiField
+import com.vocabforge.data.remote.AiFillFieldInput
 import com.vocabforge.data.remote.ImageCandidate
 import com.vocabforge.data.remote.aiFieldKey
 import com.vocabforge.ui.components.CefrBadge
@@ -130,6 +132,8 @@ fun AddWordScreen(
     val imageSearch by viewModel.imageSearch.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val aiFieldLoading by viewModel.aiFieldLoading.collectAsStateWithLifecycle()
+    val aiFillAllLoading by viewModel.aiFillAllLoading.collectAsStateWithLifecycle()
+    val aiFieldsEnabled = aiFieldLoading == null && !aiFillAllLoading
 
     var word by remember { mutableStateOf("") }
     var phonetic by remember { mutableStateOf("") }
@@ -173,6 +177,22 @@ fun AddWordScreen(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.aiFillAllResult.collect { suggestions ->
+            suggestions.forEach { suggestion ->
+                if (suggestion.field == AiField.PHONETIC) {
+                    phonetic = suggestion.value
+                } else if (suggestion.meaningIndex in meanings.indices) {
+                    val current = meanings[suggestion.meaningIndex]
+                    meanings = meanings.replaceAt(
+                        suggestion.meaningIndex,
+                        current.withAiField(suggestion.field, suggestion.value),
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
         viewModel.importedImage.collect { imported ->
             if (imported.meaningIndex in meanings.indices) {
                 val current = meanings[imported.meaningIndex]
@@ -181,9 +201,12 @@ fun AddWordScreen(
                     current.copy(
                         image = NewMediaInput(
                             type = MediaType.IMAGE,
+                            remoteUrl = imported.remoteUrl,
                             localPath = imported.localPath,
+                            attribution = imported.attribution,
+                            license = imported.license,
                             altText = current.definition,
-                            origin = ContentOrigin.USER,
+                            origin = imported.origin,
                         ),
                     ),
                 )
@@ -251,6 +274,34 @@ fun AddWordScreen(
             } else {
                 ""
             },
+        )
+    }
+
+    fun requestAiFillAll() {
+        if (word.isBlank()) {
+            validation = "Enter a word before using AI."
+            return
+        }
+        validation = null
+        viewModel.requestAiFillAll(
+            word = word,
+            phonetic = phonetic,
+            meanings = meanings.map { form ->
+                AiFillFieldInput(
+                    partOfSpeech = form.partOfSpeech,
+                    definition = form.definition,
+                    translation = form.translation,
+                    cefrLevel = form.cefrLevel,
+                    example = form.example,
+                    register = form.register,
+                    synonyms = form.synonyms,
+                    antonyms = form.antonyms,
+                    collocations = form.collocations,
+                    wordForms = form.wordForms,
+                    notes = form.notes,
+                )
+            },
+            targetLanguage = Locale.getDefault().displayLanguage,
         )
     }
 
@@ -392,12 +443,22 @@ fun AddWordScreen(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                StitchSecondaryButton(
+                    text = if (aiFillAllLoading) {
+                        "Filling empty fields…"
+                    } else {
+                        "Fill empty fields with AI"
+                    },
+                    onClick = { requestAiFillAll() },
+                    icon = Icons.Filled.AutoAwesome,
+                    enabled = word.isNotBlank() && aiFieldsEnabled && !lookingUp,
+                )
                 StitchField(
                     value = phonetic,
                     onValueChange = { phonetic = it },
                     label = "Phonetic transcription",
                     placeholder = "/fəˈnetɪk/",
-                    aiEnabled = aiFieldLoading == null,
+                    aiEnabled = aiFieldsEnabled,
                     aiLoading = aiFieldLoading == aiFieldKey(-1, AiField.PHONETIC),
                     onAiClick = { requestAiField(-1, AiField.PHONETIC, phonetic) },
                 )
@@ -537,6 +598,18 @@ fun AddWordScreen(
                                     mode = ImageSearchMode.AI,
                                 )
                             },
+                            onGoogleSearch = {
+                                viewModel.searchImages(
+                                    meaningIndex = index,
+                                    word = word.ifBlank { form.definition },
+                                    meaning = form.definition,
+                                    partOfSpeech = form.partOfSpeech,
+                                    synonyms = form.synonyms.splitList(),
+                                    otherDefinitions = otherDefinitions,
+                                    examples = exampleTexts,
+                                    mode = ImageSearchMode.GOOGLE,
+                                )
+                            },
                             onImport = {
                                 importTargetIndex = index
                                 imagePicker.launch(
@@ -556,7 +629,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(partOfSpeech = value))
                         },
                         label = "Part of speech",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.PART_OF_SPEECH),
                         onAiClick = { requestAiField(index, AiField.PART_OF_SPEECH, form.partOfSpeech) },
                     )
@@ -577,7 +650,7 @@ fun AddWordScreen(
                             )
                         },
                         label = "Definition *",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.DEFINITION),
                         onAiClick = { requestAiField(index, AiField.DEFINITION, form.definition) },
                         minLines = 2,
@@ -588,7 +661,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(translation = value))
                         },
                         label = "Translation (optional)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.TRANSLATION),
                         onAiClick = { requestAiField(index, AiField.TRANSLATION, form.translation) },
                     )
@@ -598,7 +671,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(cefrLevel = value))
                         },
                         label = "CEFR level (A1-C2)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.CEFR_LEVEL),
                         onAiClick = { requestAiField(index, AiField.CEFR_LEVEL, form.cefrLevel) },
                     )
@@ -612,7 +685,7 @@ fun AddWordScreen(
                         },
                         label = "Example sentence",
                         minLines = 2,
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.EXAMPLE),
                         onAiClick = { requestAiField(index, AiField.EXAMPLE, form.example) },
                     )
@@ -643,7 +716,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(register = value))
                         },
                         label = "Register (formal, informal, neutral)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.REGISTER),
                         onAiClick = { requestAiField(index, AiField.REGISTER, form.register) },
                     )
@@ -653,7 +726,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(synonyms = value))
                         },
                         label = "Synonyms (comma separated)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.SYNONYMS),
                         onAiClick = { requestAiField(index, AiField.SYNONYMS, form.synonyms) },
                     )
@@ -663,7 +736,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(antonyms = value))
                         },
                         label = "Antonyms (comma separated)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.ANTONYMS),
                         onAiClick = { requestAiField(index, AiField.ANTONYMS, form.antonyms) },
                     )
@@ -673,7 +746,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(collocations = value))
                         },
                         label = "Collocations (comma separated)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.COLLOCATIONS),
                         onAiClick = { requestAiField(index, AiField.COLLOCATIONS, form.collocations) },
                     )
@@ -683,7 +756,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(wordForms = value))
                         },
                         label = "Word forms (comma separated)",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.WORD_FORMS),
                         onAiClick = { requestAiField(index, AiField.WORD_FORMS, form.wordForms) },
                     )
@@ -707,7 +780,7 @@ fun AddWordScreen(
                             meanings = meanings.replaceAt(index, form.copy(notes = value))
                         },
                         label = "Personal notes",
-                        aiEnabled = aiFieldLoading == null,
+                        aiEnabled = aiFieldsEnabled,
                         aiLoading = aiFieldLoading == aiFieldKey(index, AiField.NOTES),
                         onAiClick = { requestAiField(index, AiField.NOTES, form.notes) },
                         minLines = 2,
@@ -833,22 +906,7 @@ fun AddWordScreen(
                 onDismiss = viewModel::dismissImageSearch,
                 onRetry = viewModel::retryImageSearch,
                 onSelect = { candidate ->
-                    val targetIndex = activeImageSearch.meaningIndex
-                    if (targetIndex in meanings.indices) {
-                        meanings = meanings.replaceAt(
-                            targetIndex,
-                            meanings[targetIndex].copy(
-                                image = NewMediaInput(
-                                    type = MediaType.IMAGE,
-                                    remoteUrl = candidate.url.ifBlank { candidate.thumbUrl },
-                                    attribution = candidate.attribution,
-                                    license = candidate.license,
-                                    altText = meanings[targetIndex].definition,
-                                    origin = ContentOrigin.DICTIONARY,
-                                ),
-                            ),
-                        )
-                    }
+                    viewModel.selectImage(activeImageSearch.meaningIndex, candidate)
                     viewModel.dismissImageSearch()
                 },
             )
@@ -863,6 +921,7 @@ private fun MeaningImageRow(
     enabled: Boolean,
     onSearch: () -> Unit,
     onAiSearch: () -> Unit,
+    onGoogleSearch: () -> Unit,
     onImport: () -> Unit,
     onRemove: () -> Unit,
     showThumbnail: Boolean = true,
@@ -941,6 +1000,18 @@ private fun MeaningImageRow(
                 enabled = enabled && !searching,
                 modifier = Modifier.weight(1f),
             )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ImageSourceButton(
+                icon = Icons.Filled.Language,
+                label = "Google",
+                onClick = onGoogleSearch,
+                enabled = enabled && !searching,
+                modifier = Modifier.weight(1f),
+            )
             ImageSourceButton(
                 icon = Icons.Filled.AddPhotoAlternate,
                 label = "From phone",
@@ -1005,6 +1076,7 @@ private fun ImageSearchDialog(
             },
         )
     }
+    val isGoogle = state.mode == ImageSearchMode.GOOGLE
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -1019,7 +1091,7 @@ private fun ImageSearchDialog(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Find an image for this meaning",
+                        if (isGoogle) "Google Images" else "Find an image for this meaning",
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
@@ -1031,7 +1103,11 @@ private fun ImageSearchDialog(
                     )
                 }
                 Text(
-                    state.request.definition.ifBlank { "Selected definition" },
+                    if (isGoogle) {
+                        "Results for \"${state.request.word}\""
+                    } else {
+                        state.request.definition.ifBlank { "Selected definition" }
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1042,38 +1118,44 @@ private fun ImageSearchDialog(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp))
                         Text(
-                            "Understanding the meaning and checking relevant images…",
+                            if (isGoogle) {
+                                "Searching Google Images for \"${state.request.word}\"…"
+                            } else {
+                                "Understanding the meaning and checking relevant images…"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                 } else {
-                    state.meaning?.visualConcept
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { concept ->
-                            Text(
-                                "Visual concept: $concept",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    OutlinedTextField(
-                        value = visualDescription,
-                        onValueChange = { visualDescription = it },
-                        label = { Text("Visual search description") },
-                        placeholder = { Text("Describe the scene you want to see") },
-                        minLines = 2,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (!isGoogle) {
+                        state.meaning?.visualConcept
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { concept ->
+                                Text(
+                                    "Visual concept: $concept",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        OutlinedTextField(
+                            value = visualDescription,
+                            onValueChange = { visualDescription = it },
+                            label = { Text("Visual search description") },
+                            placeholder = { Text("Describe the scene you want to see") },
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
                         TextButton(
-                            onClick = { onRetry(visualDescription.trim()) },
-                            enabled = visualDescription.isNotBlank(),
+                            onClick = { onRetry(if (isGoogle) "" else visualDescription.trim()) },
+                            enabled = isGoogle || visualDescription.isNotBlank(),
                         ) { Text("Search again") }
                     }
                     state.warnings.take(3).forEach { warning ->
@@ -1090,7 +1172,7 @@ private fun ImageSearchDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 340.dp)
+                                .heightIn(max = 380.dp)
                                 .weight(1f, fill = false),
                         ) {
                             items(state.images, key = { it.thumbUrl }) { candidate ->
@@ -1127,8 +1209,13 @@ private fun ImageSearchDialog(
                         }
                     } else {
                         Text(
-                            "No suitable photograph was found for this meaning. " +
-                                "Try a more concrete description, retry, or continue without an image.",
+                            if (isGoogle) {
+                                "No images were found for \"${state.request.word}\". " +
+                                    "Try again or continue without an image."
+                            } else {
+                                "No suitable photograph was found for this meaning. " +
+                                    "Try a more concrete description, retry, or continue without an image."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

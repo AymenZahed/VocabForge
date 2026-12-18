@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -26,22 +28,33 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vocabforge.domain.exercise.LetterStatus
+import com.vocabforge.domain.exercise.spellingDiff
 import com.vocabforge.domain.model.CardType
 import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.PracticeCard
@@ -114,6 +127,12 @@ private fun ReviewSession(
     modifier: Modifier = Modifier,
 ) {
     val card = state.current ?: return
+    var typed by rememberSaveable(state.index) { mutableStateOf("") }
+
+    LaunchedEffect(state.index, state.revealed) {
+        if (state.revealed || card.cardType == CardType.LISTENING) onSpeak()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -166,6 +185,8 @@ private fun ReviewSession(
         Flashcard(
             card = card,
             revealed = state.revealed,
+            typed = typed,
+            onTypedChange = { typed = it },
             onReveal = onReveal,
             onSpeak = onSpeak,
             modifier = Modifier.weight(1f),
@@ -222,20 +243,22 @@ private fun ProgressBar(progress: Float) {
 private fun Flashcard(
     card: PracticeCard,
     revealed: Boolean,
+    typed: String,
+    onTypedChange: (String) -> Unit,
     onReveal: () -> Unit,
     onSpeak: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val example = card.examples.firstOrNull()
-    val cloze = example?.let { blankOut(it, card.word) }
+    val maskedExample = example?.let { blankOut(it, card.word) }
+    val maskedDefinition = maskWord(card.definition, card.word)
+    val diff = if (revealed && typed.isNotBlank()) spellingDiff(typed, card.word) else null
     val image = card.media.firstOrNull {
         it.type == MediaType.IMAGE && it.meaningId == card.meaningId
     } ?: card.media.firstOrNull { it.type == MediaType.IMAGE }
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (!revealed) Modifier.clickable(onClick = onReveal) else Modifier),
+        modifier = modifier.fillMaxWidth(),
         shape = Radii.xl,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
@@ -273,12 +296,21 @@ private fun Flashcard(
                 }
             }
 
-            when {
-                !revealed && card.cardType == CardType.LISTENING -> {
+            if (!revealed) {
+                if (image != null) {
+                    MediaImage(
+                        localPath = image.localPath,
+                        remoteUrl = image.remoteUrl,
+                        fallbackText = "image",
+                        height = 160.dp,
+                    )
+                }
+                if (card.partOfSpeech.isNotBlank()) PosChip(card.partOfSpeech)
+                if (card.cardType == CardType.LISTENING) {
                     CardPrompt(
                         label = "LISTEN",
                         text = "What word do you hear?",
-                        supporting = "Play the audio, then recall the spelling and meaning.",
+                        supporting = "Play the audio, then spell the word.",
                     )
                     StitchSecondaryButton(
                         text = "Play audio",
@@ -286,168 +318,151 @@ private fun Flashcard(
                         icon = Icons.AutoMirrored.Outlined.VolumeUp,
                     )
                 }
-
-                !revealed && card.cardType == CardType.PRODUCTION -> {
-                    if (card.partOfSpeech.isNotBlank()) PosChip(card.partOfSpeech)
+                if (maskedDefinition.isNotBlank()) {
                     Text(
-                        card.definition,
+                        maskedDefinition,
                         style = MaterialTheme.typography.headlineSmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (card.translation.isNotBlank()) {
-                        Text(
-                            card.translation,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    SupportingText("Which word matches this meaning?")
                 }
-
-                !revealed && card.cardType == CardType.CLOZE -> {
+                if (card.translation.isNotBlank()) {
                     Text(
-                        cloze ?: card.definition,
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    SupportingText("Which word completes the sentence?")
-                }
-
-                !revealed && card.cardType == CardType.CONTEXT -> {
-                    Text(
-                        example ?: card.definition,
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    SupportingText("Infer the missing word from context.")
-                }
-
-                !revealed -> {
-                    if (image != null) {
-                        MediaImage(
-                            localPath = image.localPath,
-                            remoteUrl = image.remoteUrl,
-                            fallbackText = card.word,
-                            height = 170.dp,
-                        )
-                    }
-                    Text(
-                        card.word,
-                        style = MaterialTheme.typography.headlineLarge,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        if (card.phonetic.isNotBlank()) {
-                            Text(
-                                card.phonetic,
-                                style = MonoMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (card.partOfSpeech.isNotBlank()) PosChip(card.partOfSpeech)
-                    SupportingText("Recall the meaning, then tap to reveal.")
-                }
-
-                else -> {
-                    if (card.cardType != CardType.RECOGNITION &&
-                        card.cardType != CardType.LISTENING
-                    ) {
-                        Text(
-                            card.word,
-                            style = MaterialTheme.typography.headlineLarge,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (card.phonetic.isNotBlank()) {
-                            Text(
-                                card.phonetic,
-                                style = MonoMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (card.partOfSpeech.isNotBlank()) PosChip(card.partOfSpeech)
-                    } else {
-                        if (image != null) {
-                            MediaImage(
-                                localPath = image.localPath,
-                                remoteUrl = image.remoteUrl,
-                                fallbackText = card.word,
-                                height = 150.dp,
-                            )
-                        }
-                        Text(
-                            card.word,
-                            style = MaterialTheme.typography.headlineLarge,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (card.phonetic.isNotBlank()) {
-                            Text(
-                                card.phonetic,
-                                style = MonoMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (card.partOfSpeech.isNotBlank()) PosChip(card.partOfSpeech)
-                    }
-
-                    Hairline()
-                    Text(
-                        card.definition,
+                        card.translation,
                         style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (card.translation.isNotBlank()) {
+                }
+                if (maskedExample != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = Radii.md,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
                         Text(
-                            card.translation,
+                            "\u201C$maskedExample\u201D",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(Space.md),
                         )
                     }
-                    example?.let {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = Radii.md,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ) {
-                            Text(
-                                "\u201C$it\u201D",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontStyle = FontStyle.Italic,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(Space.md),
-                            )
-                        }
+                }
+                SupportingText(supportingPrompt(card.cardType))
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = onTypedChange,
+                    label = { Text("Your answer") },
+                    placeholder = { Text("Type the word") },
+                    singleLine = true,
+                    shape = Radii.md,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onReveal() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                if (image != null) {
+                    MediaImage(
+                        localPath = image.localPath,
+                        remoteUrl = image.remoteUrl,
+                        fallbackText = "image",
+                        height = 150.dp,
+                    )
+                }
+                AnswerWord(card.word, diff)
+                if (card.phonetic.isNotBlank()) {
+                    Text(
+                        card.phonetic,
+                        style = MonoMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (card.partOfSpeech.isNotBlank()) PosChip(card.partOfSpeech)
+                diff?.let {
+                    SupportingText(it.hint(card.word.length))
+                }
+
+                Hairline()
+                Text(
+                    card.definition,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (card.translation.isNotBlank()) {
+                    Text(
+                        card.translation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                example?.let {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = Radii.md,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Text(
+                            "\u201C$it\u201D",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(Space.md),
+                        )
                     }
-                    if (card.synonyms.isNotEmpty()) {
-                        InfoLine("Synonyms", card.synonyms.joinToString(", "))
-                    }
-                    if (card.collocations.isNotEmpty()) {
-                        InfoLine("Collocations", card.collocations.joinToString(", "))
-                    }
+                }
+                if (card.synonyms.isNotEmpty()) {
+                    InfoLine("Synonyms", card.synonyms.joinToString(", "))
+                }
+                if (card.collocations.isNotEmpty()) {
+                    InfoLine("Collocations", card.collocations.joinToString(", "))
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AnswerWord(word: String, diff: com.vocabforge.domain.exercise.SpellingDiff?) {
+    if (diff == null) {
+        Text(
+            word,
+            style = MaterialTheme.typography.headlineLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
+    val correctColor = MaterialTheme.colorScheme.onSurface
+    val wrongColor = MaterialTheme.colorScheme.error
+    val annotated = buildAnnotatedString {
+        diff.target.forEach { letter ->
+            val color = if (letter.status == LetterStatus.CORRECT) correctColor else wrongColor
+            withStyle(SpanStyle(color = color)) { append(letter.char) }
+        }
+    }
+    Text(
+        annotated,
+        style = MaterialTheme.typography.headlineLarge,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private fun supportingPrompt(type: CardType): String = when (type) {
+    CardType.LISTENING -> "Type the word you hear, then reveal."
+    CardType.PRODUCTION -> "Recall and type the word for this meaning."
+    CardType.CLOZE -> "Type the word that completes the sentence."
+    CardType.CONTEXT -> "Infer and type the missing word."
+    CardType.RECOGNITION -> "Recall and type the word, then reveal."
 }
 
 @Composable
@@ -756,7 +771,10 @@ private fun CardType.label(): String = when (this) {
     CardType.CONTEXT -> "Context"
 }
 
-private fun blankOut(example: String, word: String): String {
+private fun blankOut(example: String, word: String): String = maskWord(example, word)
+
+private fun maskWord(text: String, word: String): String {
+    if (word.isBlank()) return text
     val regex = Regex("\\b${Regex.escape(word)}\\w*", RegexOption.IGNORE_CASE)
-    return example.replace(regex, "____")
+    return text.replace(regex, "____")
 }

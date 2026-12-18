@@ -27,11 +27,13 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Spellcheck
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +42,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.domain.model.ExerciseType
 import com.vocabforge.feature.exercise.ExerciseSessionViewModel
@@ -133,7 +137,33 @@ private val groups = listOf(
             ),
         ),
     ),
+    PracticeGroup(
+        title = "Spelling",
+        subtitle = "Write the word yourself. No answer is shown first.",
+        modes = listOf(
+            PracticeMode(
+                ExerciseType.SPELLING.name,
+                "Spelling",
+                "Listen, read a meaning or a sentence, then type the word.",
+                Icons.Outlined.Spellcheck,
+            ),
+        ),
+    ),
 )
+
+/** What each exercise trains, shown under its description. */
+private fun trains(id: String): String = when (id) {
+    ExerciseType.MULTIPLE_CHOICE.name -> "Trains recognition"
+    ExerciseType.FILL_BLANK.name -> "Trains recall"
+    ExerciseType.WORD_MATCHING.name -> "Trains recognition"
+    ExerciseType.LISTENING.name -> "Trains listening"
+    ExerciseType.PRONUNCIATION.name -> "Trains pronunciation"
+    ExerciseType.COLLOCATION.name -> "Trains natural word combinations"
+    ExerciseType.SENTENCE_CONSTRUCTION.name -> "Trains writing sentences"
+    ExerciseType.CONTEXTUAL.name -> "Trains meaning in context"
+    ExerciseType.SPELLING.name -> "Trains the written form"
+    else -> ""
+}
 
 @Composable
 fun PracticeScreen(
@@ -141,11 +171,20 @@ fun PracticeScreen(
     onStartReview: () -> Unit,
     modifier: Modifier = Modifier,
     onStats: () -> Unit,
+    viewModel: PracticeViewModel = hiltViewModel(),
 ) {
+    val due by viewModel.dueSummary.collectAsStateWithLifecycle()
+    val wordCount by viewModel.wordCount.collectAsStateWithLifecycle()
+
     StitchScaffold(modifier = modifier, topPadding = Space.xs, bottomPadding = Space.xxl) {
         PageHeader(
             title = stringResource(R.string.practice_title),
-            subtitle = "Choose a way to retrieve what you are learning.",
+            subtitle = when (val count = wordCount) {
+                null -> "Choose a way to retrieve what you are learning."
+                0 -> "Add words to your library to unlock practice."
+                1 -> "1 word ready to practise."
+                else -> "$count words ready to practise."
+            },
             trailing = {
                 StitchIconButton(
                     icon = Icons.Outlined.BarChart,
@@ -187,7 +226,11 @@ fun PracticeScreen(
                         color = Color.White,
                     )
                     Text(
-                        text = "Keep the schedule moving with a focused flashcard session.",
+                        text = when {
+                            due.due == 1 -> "1 word is due now."
+                            due.due > 1 -> "${due.due} words are due now."
+                            else -> "Nothing is due right now."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.72f),
                     )
@@ -316,6 +359,12 @@ private fun PracticeModeRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = trains(mode.id),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
             )
         }
         Icon(

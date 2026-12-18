@@ -26,7 +26,12 @@ class OpenverseImageProvider @Inject constructor(
                 append(limit.coerceIn(1, 20))
                 append("&mature=false")
             }
-            val payload = http.getText("$OPENVERSE_IMAGES_API$params", OPENVERSE_IMAGE_USER_AGENT)
+            val payload = try {
+                http.getText("$OPENVERSE_IMAGES_API$params", OPENVERSE_IMAGE_USER_AGENT)
+            } catch (error: IOException) {
+                if (error.message?.contains("429") == true) return@withContext emptyList()
+                throw error
+            }
             val root = json.parseToJsonElement(payload) as? JsonObject
                 ?: throw IOException("Openverse returned invalid JSON.")
             val detail = root.imageString("detail")

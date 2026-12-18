@@ -12,9 +12,12 @@ import com.vocabforge.data.preferences.SettingsRepository
 import com.vocabforge.data.remote.AiEnrichmentService
 import com.vocabforge.data.remote.AiField
 import com.vocabforge.data.remote.AiFieldRequest
+import com.vocabforge.data.remote.AiFillAllRequest
+import com.vocabforge.data.remote.AiFillFieldInput
 import com.vocabforge.data.remote.BackendClient
 import com.vocabforge.data.remote.BackendLookup
 import com.vocabforge.data.remote.DictionarySuggestionsException
+import com.vocabforge.data.remote.GoogleImageSearchService
 import com.vocabforge.data.remote.ImageCandidate
 import com.vocabforge.data.remote.ImageMeaning
 import com.vocabforge.data.remote.ImageSearchRequest
@@ -32,6 +35,8 @@ import com.vocabforge.domain.model.NewWordInput
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -57,6 +62,7 @@ class AddWordViewModel @Inject constructor(
     private val backendClient: BackendClient,
     private val basicImageSearch: ImageSearchService,
     private val meaningImageSearch: MeaningImageSearchService,
+    private val googleImageSearch: GoogleImageSearchService,
     private val aiEnrichment: AiEnrichmentService,
     private val mediaDownloader: MediaDownloader,
     private val audioPlayer: AudioPlayer,
@@ -96,6 +102,12 @@ class AddWordViewModel @Inject constructor(
     private val _aiFieldSuggestion = MutableSharedFlow<AiFieldSuggestion>()
     val aiFieldSuggestion: SharedFlow<AiFieldSuggestion> = _aiFieldSuggestion
 
+    private val _aiFillAllLoading = MutableStateFlow(false)
+    val aiFillAllLoading: StateFlow<Boolean> = _aiFillAllLoading
+
+    private val _aiFillAllResult = MutableSharedFlow<List<AiFieldSuggestion>>()
+    val aiFillAllResult: SharedFlow<List<AiFieldSuggestion>> = _aiFillAllResult
+
     fun save(input: NewWordInput) {
         if (_saving.value) return
         viewModelScope.launch {
@@ -128,11 +140,16 @@ class AddWordViewModel @Inject constructor(
     fun previewAudio(word: String, media: List<NewMediaInput>) {
         val preferred = listOf(MediaType.UK_AUDIO, MediaType.US_AUDIO, MediaType.TTS)
             .firstNotNullOfOrNull { type -> media.firstOrNull { it.type == type } }
-        when {
-            preferred?.localPath?.isNotBlank() == true -> audioPlayer.playFile(preferred.localPath)
-            preferred?.remoteUrl?.isNotBlank() == true -> audioPlayer.playRemote(preferred.remoteUrl)
-            else -> audioPlayer.speak(word)
+        if (preferred?.localPath?.isNotBlank() == true &&
+            audioPlayer.playFile(preferred.localPath)
+        ) {
+            return
         }
+        if (preferred?.remoteUrl?.isNotBlank() == true) {
+            audioPlayer.playRemote(preferred.remoteUrl, fallbackText = word)
+            return
+        }
+        audioPlayer.speak(word)
     }
 
     fun lookup(word: String, generateAi: Boolean) {
@@ -241,6 +258,61 @@ class AddWordViewModel @Inject constructor(
         _imageSearch.value = null
     }
 
+    fun selectImage(meaningIndex: Int, candidate: ImageCandidate) {
+        viewModelScope.launch {
+            _message.value = "Downloading image…"
+            val path = downloadImage(candidate)
+            if (path == null) {
+                _message.value = "Could not download that image. Try another one."
+                return@launch
+            }
+            _message.value = null
+            _importedImage.emit(
+                ImportedImage(
+                    meaningIndex = meaningIndex,
+                    localPath = path,
+                    remoteUrl = candidate.url.ifBlank { candidate.thumbUrl },
+                    attribution = candidate.attribution,
+                    license = candidate.license,
+                    origin = ContentOrigin.DICTIONARY,
+                ),
+            )
+        }
+    }
+
+    private suspend fun downloadImage(candidate: ImageCandidate): String? =
+        withContext(Dispatchers.IO) {
+            val urls = listOf(candidate.url, candidate.thumbUrl)
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .distinct()
+            for (url in urls) {
+                val path = runCatching {
+                    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", DOWNLOAD_USER_AGENT)
+                    }
+                    try {
+                        if (connection.responseCode !in 200..299) {
+                            error("HTTP ${connection.responseCode}")
+                        }
+                        val bytes = connection.inputStream.use { it.readBytes() }
+                        if (bytes.isEmpty()) error("Empty image response")
+                        val directory = File(context.filesDir, "images").apply { mkdirs() }
+                        val target = File(directory, "image_${UUID.randomUUID()}.img")
+                        target.writeBytes(bytes)
+                        target.absolutePath
+                    } finally {
+                        connection.disconnect()
+                    }
+                }.getOrNull()
+                if (path != null) return@withContext path
+            }
+            null
+        }
+
     private fun startImageSearch(
         meaningIndex: Int,
         request: ImageSearchRequest,
@@ -259,45 +331,64 @@ class AddWordViewModel @Inject constructor(
         imageSearchJob = viewModelScope.launch {
             try {
                 ensureActive()
-                if (mode == ImageSearchMode.BASIC) {
-                    val description = visualDescription.ifBlank { request.definition }
-                    val outcome = basicImageSearch.search(
-                        request = request.copy(
-                            definition = description,
+                when (mode) {
+                    ImageSearchMode.BASIC -> {
+                        val description = visualDescription.ifBlank { request.definition }
+                        val outcome = basicImageSearch.search(
+                            request = request.copy(
+                                definition = description,
+                                visualDescription = description,
+                            ),
+                            maxQueries = 5,
+                            perProviderLimit = 10,
+                        )
+                        ensureActive()
+                        _imageSearch.value = ImageSearchUiState(
+                            meaningIndex = meaningIndex,
+                            request = request,
+                            loading = false,
                             visualDescription = description,
-                        ),
-                        maxQueries = 5,
-                        perProviderLimit = 10,
-                    )
-                    ensureActive()
-                    _imageSearch.value = ImageSearchUiState(
-                        meaningIndex = meaningIndex,
-                        request = request,
-                        loading = false,
-                        visualDescription = description,
-                        images = outcome.images,
-                        warnings = outcome.warnings,
-                        mode = mode,
-                    )
-                } else {
-                    val settings = settingsRepository.settings.first()
-                    ensureActive()
-                    val outcome = meaningImageSearch.search(
-                        request = request,
-                        settings = settings,
-                        visualDescriptionOverride = visualDescription,
-                    )
-                    ensureActive()
-                    _imageSearch.value = ImageSearchUiState(
-                        meaningIndex = meaningIndex,
-                        request = request,
-                        loading = false,
-                        meaning = outcome.meaning,
-                        visualDescription = outcome.meaning.visualDescription,
-                        images = outcome.images,
-                        warnings = outcome.warnings,
-                        mode = mode,
-                    )
+                            images = outcome.images,
+                            warnings = outcome.warnings,
+                            mode = mode,
+                        )
+                    }
+
+                    ImageSearchMode.GOOGLE -> {
+                        val query = request.word.trim().ifBlank { request.definition.trim() }
+                        val outcome = googleImageSearch.search(query, limit = 40)
+                        ensureActive()
+                        _imageSearch.value = ImageSearchUiState(
+                            meaningIndex = meaningIndex,
+                            request = request,
+                            loading = false,
+                            visualDescription = visualDescription,
+                            images = outcome.images,
+                            warnings = outcome.warnings,
+                            mode = mode,
+                        )
+                    }
+
+                    ImageSearchMode.AI -> {
+                        val settings = settingsRepository.settings.first()
+                        ensureActive()
+                        val outcome = meaningImageSearch.search(
+                            request = request,
+                            settings = settings,
+                            visualDescriptionOverride = visualDescription,
+                        )
+                        ensureActive()
+                        _imageSearch.value = ImageSearchUiState(
+                            meaningIndex = meaningIndex,
+                            request = request,
+                            loading = false,
+                            meaning = outcome.meaning,
+                            visualDescription = outcome.meaning.visualDescription,
+                            images = outcome.images,
+                            warnings = outcome.warnings,
+                            mode = mode,
+                        )
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -314,6 +405,90 @@ class AddWordViewModel @Inject constructor(
         }
     }
 
+    fun requestAiFillAll(
+        word: String,
+        phonetic: String,
+        meanings: List<AiFillFieldInput>,
+        targetLanguage: String = "",
+    ) {
+        if (_aiFillAllLoading.value || _aiFieldLoading.value != null) return
+        if (word.isBlank()) {
+            _message.value = "Enter a word before using AI."
+            return
+        }
+        val hasEmptyField = phonetic.isBlank() || meanings.any { meaning ->
+            meaning.partOfSpeech.isBlank() ||
+                meaning.definition.isBlank() ||
+                meaning.translation.isBlank() ||
+                meaning.cefrLevel.isBlank() ||
+                meaning.example.isBlank() ||
+                meaning.register.isBlank() ||
+                meaning.synonyms.isBlank() ||
+                meaning.antonyms.isBlank() ||
+                meaning.collocations.isBlank() ||
+                meaning.wordForms.isBlank() ||
+                meaning.notes.isBlank()
+        }
+        if (!hasEmptyField) {
+            _message.value = "All fields are already filled."
+            return
+        }
+        _aiFillAllLoading.value = true
+        viewModelScope.launch {
+            _message.value = null
+            try {
+                val settings = settingsRepository.settings.first()
+                aiEnrichment.fillEmptyFields(
+                    request = AiFillAllRequest(
+                        word = word.trim(),
+                        phonetic = phonetic,
+                        meanings = meanings,
+                        targetLanguage = targetLanguage,
+                    ),
+                    settings = settings,
+                ).onSuccess { result ->
+                    val suggestions = buildList {
+                        if (phonetic.isBlank() && result.phonetic.isNotBlank()) {
+                            add(AiFieldSuggestion(-1, AiField.PHONETIC, result.phonetic))
+                        }
+                        result.meanings.forEachIndexed { index, values ->
+                            val input = meanings.getOrNull(index) ?: return@forEachIndexed
+                            fun addIfEmpty(field: AiField, value: String, current: String) {
+                                if (current.isBlank() && value.isNotBlank()) {
+                                    add(AiFieldSuggestion(index, field, value))
+                                }
+                            }
+                            addIfEmpty(AiField.PART_OF_SPEECH, values.partOfSpeech, input.partOfSpeech)
+                            addIfEmpty(AiField.DEFINITION, values.definition, input.definition)
+                            addIfEmpty(AiField.TRANSLATION, values.translation, input.translation)
+                            addIfEmpty(AiField.CEFR_LEVEL, values.cefrLevel, input.cefrLevel)
+                            addIfEmpty(AiField.EXAMPLE, values.example, input.example)
+                            addIfEmpty(AiField.REGISTER, values.register, input.register)
+                            addIfEmpty(AiField.SYNONYMS, values.synonyms, input.synonyms)
+                            addIfEmpty(AiField.ANTONYMS, values.antonyms, input.antonyms)
+                            addIfEmpty(AiField.COLLOCATIONS, values.collocations, input.collocations)
+                            addIfEmpty(AiField.WORD_FORMS, values.wordForms, input.wordForms)
+                            addIfEmpty(AiField.NOTES, values.notes, input.notes)
+                        }
+                    }
+                    if (suggestions.isEmpty()) {
+                        _message.value = "AI returned no values for the empty fields."
+                    } else {
+                        _aiFillAllResult.emit(suggestions)
+                    }
+                }.onFailure { error ->
+                    _message.value = error.message ?: "AI fill failed."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = error.message ?: "AI fill failed."
+            } finally {
+                _aiFillAllLoading.value = false
+            }
+        }
+    }
+
     fun requestAiField(
         meaningIndex: Int,
         field: AiField,
@@ -325,7 +500,7 @@ class AddWordViewModel @Inject constructor(
         targetLanguage: String = "",
     ) {
         val key = aiFieldKey(meaningIndex, field)
-        if (_aiFieldLoading.value != null) return
+        if (_aiFieldLoading.value != null || _aiFillAllLoading.value) return
         if (word.isBlank()) {
             _message.value = "Enter a word before using AI."
             return
@@ -418,11 +593,16 @@ data class AiFieldSuggestion(
 enum class ImageSearchMode {
     BASIC,
     AI,
+    GOOGLE,
 }
 
 data class ImportedImage(
     val meaningIndex: Int,
     val localPath: String,
+    val remoteUrl: String = "",
+    val attribution: String = "",
+    val license: String = "",
+    val origin: ContentOrigin = ContentOrigin.USER,
 )
 
 data class ImageSearchUiState(
@@ -435,3 +615,6 @@ data class ImageSearchUiState(
     val warnings: List<String> = emptyList(),
     val mode: ImageSearchMode = ImageSearchMode.AI,
 )
+
+private const val DOWNLOAD_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"

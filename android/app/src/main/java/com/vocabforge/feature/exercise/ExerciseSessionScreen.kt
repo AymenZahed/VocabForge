@@ -46,6 +46,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import com.vocabforge.domain.exercise.Letter
+import com.vocabforge.domain.exercise.LetterStatus
+import com.vocabforge.domain.exercise.SpellingMode
+import com.vocabforge.domain.exercise.spellingDiff
+import com.vocabforge.ui.theme.SplineSansMono
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -293,6 +307,27 @@ fun ExerciseSessionScreen(
                                     }
                                 }
 
+                                exercise.type == ExerciseType.SPELLING -> {
+                                    SpellingPrompt(
+                                        exercise = exercise,
+                                        onPlay = viewModel::playExerciseAudio,
+                                    )
+                                    if (state.feedback == null) {
+                                        SpellingField(
+                                            value = state.input,
+                                            onValueChange = viewModel::setInput,
+                                            onDone = {
+                                                if (state.input.isNotBlank()) viewModel.submit()
+                                            },
+                                        )
+                                        StitchPrimaryButton(
+                                            text = "Check Spelling",
+                                            onClick = viewModel::submit,
+                                            enabled = state.input.isNotBlank() && !state.saving,
+                                        )
+                                    }
+                                }
+
                                 exercise.pairs.isNotEmpty() -> {
                                     val words = remember(exercise.pairs) {
                                         exercise.pairs.map { it.word }.shuffled()
@@ -346,6 +381,13 @@ fun ExerciseSessionScreen(
 
                                 exercise.options.isNotEmpty() -> {
                                     PromptCard(exercise.prompt)
+                                    if (exercise.type == ExerciseType.LISTENING) {
+                                        StitchSecondaryButton(
+                                            text = "Play Audio",
+                                            onClick = viewModel::playExerciseAudio,
+                                            icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                        )
+                                    }
                                     exercise.options.forEach { option ->
                                         val selected = state.input == option
                                         val correctOption = state.feedback != null && option == exercise.answer
@@ -398,18 +440,32 @@ fun ExerciseSessionScreen(
                             }
 
                             state.feedback?.let { correct ->
-                                FeedbackCard(
-                                    correct = correct,
-                                    answer = exercise.answer,
-                                    hint = state.hint,
-                                    example = exercise.example,
-                                    retryUsed = state.retryUsed,
-                                    onRetry = viewModel::retry,
-                                )
-                                StitchPrimaryButton(
-                                    text = if (state.index + 1 >= state.total) "Finish" else "Next Question",
-                                    onClick = viewModel::next,
-                                )
+                                if (exercise.type == ExerciseType.SPELLING) {
+                                    SpellingFeedback(
+                                        exercise = exercise,
+                                        attempt = state.input,
+                                        correct = correct,
+                                        revealed = state.spellingRevealed,
+                                        hint = state.hint,
+                                        onRetry = viewModel::retry,
+                                        onReveal = viewModel::revealSpelling,
+                                    )
+                                } else {
+                                    FeedbackCard(
+                                        correct = correct,
+                                        answer = exercise.answer,
+                                        hint = state.hint,
+                                        example = exercise.example,
+                                        retryUsed = state.retryUsed,
+                                        onRetry = viewModel::retry,
+                                    )
+                                }
+                                if (exercise.type != ExerciseType.SPELLING || state.spellingRevealed) {
+                                    StitchPrimaryButton(
+                                        text = if (state.index + 1 >= state.total) "Finish" else "Next Question",
+                                        onClick = viewModel::next,
+                                    )
+                                }
                             }
                         }
                     }
@@ -477,6 +533,154 @@ private fun StitchAnswerField(
         ),
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** The prompt for a Spelling exercise. It never shows the word being asked for. */
+@Composable
+private fun SpellingPrompt(
+    exercise: Exercise,
+    onPlay: () -> Unit,
+) {
+    val mode = exercise.spellingMode
+    if (mode != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StitchChip(text = mode.label, selected = true, onClick = {}, enabled = false)
+            if (exercise.letterHint.isNotBlank()) {
+                StitchChip(text = exercise.letterHint, selected = false, onClick = {}, enabled = false)
+            }
+        }
+    }
+    PromptCard(exercise.prompt)
+    if (exercise.contextLabel.isNotBlank()) {
+        Text(
+            exercise.contextLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (mode == SpellingMode.LISTEN_WRITE || mode == SpellingMode.WORD_FORM) {
+        StitchSecondaryButton(
+            text = "Play Audio",
+            onClick = onPlay,
+            icon = Icons.AutoMirrored.Filled.VolumeUp,
+        )
+    }
+}
+
+/** Answer field for Spelling. Autocorrect is off so a wrong spelling is never silently fixed. */
+@Composable
+private fun SpellingField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text("Type the word") },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = SplineSansMono),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Text,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/**
+ * Feedback for Spelling.
+ * - Correct: confirms the spelling.
+ * - First miss: marks the wrong letters in the learner's answer and offers a retry.
+ *   The correct spelling stays hidden.
+ * - After a second miss or "Show answer": shows both spellings side by side.
+ */
+@Composable
+private fun SpellingFeedback(
+    exercise: Exercise,
+    attempt: String,
+    correct: Boolean,
+    revealed: Boolean,
+    hint: String?,
+    onRetry: () -> Unit,
+    onReveal: () -> Unit,
+) {
+    val container = if (correct) SuccessContainer else MaterialTheme.colorScheme.errorContainer
+    val accent = if (correct) Success else MaterialTheme.colorScheme.error
+    val diff = remember(attempt, exercise.answer) { spellingDiff(attempt, exercise.answer) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(container)
+            .padding(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = when {
+                    correct -> "Spelled correctly"
+                    revealed -> "Review this spelling"
+                    else -> "Not quite. Check the marked letters."
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = accent,
+            )
+            if (correct) {
+                Text(
+                    text = exercise.answer,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SplineSansMono),
+                    color = Success,
+                )
+            } else {
+                Text("You wrote", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    text = letters(diff.attempt, accent),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SplineSansMono),
+                )
+                hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (revealed) {
+                    Text("Correct spelling", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = letters(diff.target, accent),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SplineSansMono),
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StitchChip(text = "Try again", selected = true, onClick = onRetry)
+                        StitchChip(text = "Show answer", selected = false, onClick = onReveal)
+                    }
+                }
+            }
+            if ((correct || revealed) && exercise.example.isNotBlank()) {
+                Text(exercise.example, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** Letters that are wrong, extra or missing are bold, underlined and coloured. */
+private fun letters(letters: List<Letter>, highlight: Color) = buildAnnotatedString {
+    letters.forEach { letter ->
+        if (letter.status == LetterStatus.CORRECT) {
+            append(letter.char)
+        } else {
+            withStyle(
+                SpanStyle(
+                    color = highlight,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = TextDecoration.Underline,
+                ),
+            ) { append(letter.char) }
+        }
+    }
 }
 
 @Composable

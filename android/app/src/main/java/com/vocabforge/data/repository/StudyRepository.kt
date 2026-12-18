@@ -324,6 +324,7 @@ class StudyRepository @Inject constructor(
         ExerciseType.PRONUNCIATION -> SkillType.PRONUNCIATION
         ExerciseType.COLLOCATION -> SkillType.PRODUCTION
         ExerciseType.CONTEXTUAL -> SkillType.RECALL
+        ExerciseType.SPELLING -> SkillType.SPELLING
     }
 
 private fun CardType.toSkill(): SkillType = when (this) {

@@ -31,6 +31,7 @@ class ExerciseEngine @Inject constructor() {
             ExerciseType.COLLOCATION -> collocation(card)
             ExerciseType.SENTENCE_CONSTRUCTION -> sentenceConstruction(card, random)
             ExerciseType.PRONUNCIATION -> pronunciation(card)
+            ExerciseType.SPELLING -> spelling(card, random)
         }
     }
 
@@ -195,6 +196,106 @@ class ExerciseEngine @Inject constructor() {
         audioPath = card.audioPath(),
         audioUrl = card.audioUrl(),
     )
+
+    /**
+     * Spelling asks the learner to produce the written form. The mode is chosen from
+     * what the saved word actually has, so nothing is invented: a definition, an example
+     * sentence that really contains the word, or stored word forms.
+     */
+    private fun spelling(card: PracticeCard, random: Random): Exercise {
+        val maskedDefinition = maskWord(card.definition, card.word).trim()
+        val context = spellingContext(card)
+        val forms = card.wordForms.map { it.trim() }
+            .filter { it.isNotBlank() && !it.equals(card.word, ignoreCase = true) && ' ' !in it }
+            .distinct()
+
+        val modes = buildList {
+            add(SpellingMode.LISTEN_WRITE)
+            if (maskedDefinition.isNotBlank()) add(SpellingMode.MEANING_TO_WORD)
+            if (context != null) add(SpellingMode.CONTEXT_TO_WORD)
+            if (forms.isNotEmpty()) add(SpellingMode.WORD_FORM)
+        }
+        val mode = modes[random.nextInt(modes.size)]
+
+        return when (mode) {
+            SpellingMode.LISTEN_WRITE -> Exercise(
+                type = ExerciseType.SPELLING,
+                meaningId = card.meaningId,
+                word = card.word,
+                prompt = "Listen and type the word you hear.",
+                answer = card.word,
+                audioPath = card.audioPath(),
+                audioUrl = card.audioUrl(),
+                spellingMode = mode,
+                letterHint = letterHint(card.word),
+            )
+            SpellingMode.MEANING_TO_WORD -> Exercise(
+                type = ExerciseType.SPELLING,
+                meaningId = card.meaningId,
+                word = card.word,
+                prompt = "Write the word that matches this meaning:\n$maskedDefinition",
+                answer = card.word,
+                contextLabel = if (card.partOfSpeech.isBlank()) "" else "Part of speech: ${card.partOfSpeech}",
+                spellingMode = mode,
+                letterHint = letterHint(card.word),
+            )
+            SpellingMode.CONTEXT_TO_WORD -> {
+                val (sentence, form) = checkNotNull(context)
+                Exercise(
+                    type = ExerciseType.SPELLING,
+                    meaningId = card.meaningId,
+                    word = card.word,
+                    prompt = "Type the missing word:\n${blankOutForm(sentence, form)}",
+                    answer = form,
+                    example = sentence,
+                    contextLabel = if (maskedDefinition.isBlank()) "" else "Meaning: $maskedDefinition",
+                    spellingMode = mode,
+                    letterHint = letterHint(form),
+                )
+            }
+            SpellingMode.WORD_FORM -> {
+                val form = forms[random.nextInt(forms.size)]
+                Exercise(
+                    type = ExerciseType.SPELLING,
+                    meaningId = card.meaningId,
+                    word = card.word,
+                    prompt = "Listen and type this form of \u201c${card.word}\u201d.",
+                    answer = form,
+                    speakText = form,
+                    spellingMode = mode,
+                    letterHint = letterHint(form),
+                )
+            }
+        }
+    }
+
+    /**
+     * An example sentence for Context to Word. The word must appear in every place it is
+     * blanked with the same spelling, so the missing form is unambiguous.
+     */
+    private fun spellingContext(card: PracticeCard): Pair<String, String>? {
+        val regex = wordRegex(card.word)
+        for (example in card.examples) {
+            val forms = regex.findAll(example).map { it.value }.toList()
+            if (forms.isNotEmpty() && forms.all { it.equals(forms.first(), ignoreCase = true) }) {
+                return example to forms.first()
+            }
+        }
+        return null
+    }
+
+    private fun letterHint(answer: String): String {
+        val letters = answer.count { it.isLetter() }
+        val words = answer.trim().split(Regex("\\s+")).size
+        return if (words > 1) "$letters letters in $words words" else "$letters letters"
+    }
+
+    private fun wordRegex(word: String) = Regex("\\b${Regex.escape(word)}\\w*", RegexOption.IGNORE_CASE)
+
+    private fun maskWord(text: String, word: String): String = text.replace(wordRegex(word), "____")
+
+    private fun blankOutForm(sentence: String, form: String): String =
+        sentence.replace(Regex("\\b${Regex.escape(form)}\\b", RegexOption.IGNORE_CASE), "____")
 
     private fun PracticeCard.audioPath(): String {
         val media = media.firstOrNull { it.type == MediaType.UK_AUDIO }

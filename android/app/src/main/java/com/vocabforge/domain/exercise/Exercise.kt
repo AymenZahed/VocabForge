@@ -7,6 +7,14 @@ data class MatchPair(
     val definition: String,
 )
 
+/** The four ways a Spelling exercise can ask for a word. */
+enum class SpellingMode(val label: String) {
+    LISTEN_WRITE("Listen and write"),
+    MEANING_TO_WORD("Meaning to word"),
+    CONTEXT_TO_WORD("Context to word"),
+    WORD_FORM("Word form"),
+}
+
 data class Exercise(
     val type: ExerciseType,
     val meaningId: Long,
@@ -20,6 +28,12 @@ data class Exercise(
     val audioPath: String = "",
     val audioUrl: String = "",
     val contextLabel: String = "",
+    /** Set only for Spelling exercises. */
+    val spellingMode: SpellingMode? = null,
+    /** Text read aloud by text-to-speech instead of the word's own audio. */
+    val speakText: String = "",
+    /** A hint that does not reveal the answer, for example "8 letters". */
+    val letterHint: String = "",
 )
 
 fun Exercise.isCorrect(input: String): Boolean {
@@ -27,6 +41,8 @@ fun Exercise.isCorrect(input: String): Boolean {
     return when (type) {
         ExerciseType.SENTENCE_CONSTRUCTION -> sentenceContainsWord(clean, word)
         ExerciseType.WORD_MATCHING -> clean.equals(answer.trim(), ignoreCase = true)
+        // Spelling is exact: no autocorrect, no fuzzy matching. Only case and extra spaces are ignored.
+        ExerciseType.SPELLING -> normalizeSpelling(clean).equals(normalizeSpelling(answer), ignoreCase = true)
         else -> clean.equals(answer.trim(), ignoreCase = true)
     }
 }
@@ -39,6 +55,10 @@ fun Exercise.errorHint(input: String): String? {
     if (isCorrect(input)) return null
     val clean = input.trim()
     if (clean.isBlank()) return "Add an answer before checking."
+    if (type == ExerciseType.SPELLING) {
+        // Describes the problem without giving the correct letters away.
+        return spellingDiff(clean, answer).hint(answer.length)
+    }
     if (type == ExerciseType.SENTENCE_CONSTRUCTION) {
         return if (!sentenceContainsWord(clean, word)) {
             "Use the target word in your sentence."

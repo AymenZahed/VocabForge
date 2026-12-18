@@ -1,6 +1,7 @@
 package com.vocabforge.domain.adaptive
 
 import com.vocabforge.domain.model.ExerciseType
+import com.vocabforge.domain.model.SkillType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -32,5 +33,29 @@ class AdaptiveEngineTest {
     @Test
     fun highAccuracyWithFewAttemptsUsesCollocations() {
         assertEquals(ExerciseType.COLLOCATION, engine.choose(3, 3).type)
+    }
+
+    @Test
+    fun recognisedWordWithoutSpellingPracticeGoesToSpelling() {
+        val signals = listOf(
+            SkillSignal(SkillType.RECOGNITION, attempts = 3, correct = 3),
+            SkillSignal(SkillType.RECALL, attempts = 2, correct = 2),
+        )
+        assertEquals(ExerciseType.SPELLING, engine.chooseFromSkills(signals).type)
+    }
+
+    @Test
+    fun strongSpellingDoesNotRepeatSpelling() {
+        val signals = listOf(
+            SkillSignal(SkillType.RECOGNITION, attempts = 3, correct = 3),
+            SkillSignal(SkillType.SPELLING, attempts = 4, correct = 4),
+        )
+        assertEquals(false, engine.chooseFromSkills(signals).type == ExerciseType.SPELLING)
+    }
+
+    @Test
+    fun weakRecognitionIsNotReplacedBySpelling() {
+        val signals = listOf(SkillSignal(SkillType.RECOGNITION, attempts = 4, correct = 1))
+        assertEquals(ExerciseType.MULTIPLE_CHOICE, engine.chooseFromSkills(signals).type)
     }
 }

@@ -89,11 +89,16 @@ class WordDetailViewModel @Inject constructor(
         val media = fallbackTypes.firstNotNullOfOrNull { candidate ->
             detail.media.firstOrNull { it.type == candidate }
         }
-        when {
-            media?.localPath?.isNotBlank() == true -> audioPlayer.playFile(media.localPath)
-            media?.remoteUrl?.isNotBlank() == true -> audioPlayer.playRemote(media.remoteUrl)
-            else -> audioPlayer.speak(detail.word)
+        if (media?.localPath?.isNotBlank() == true &&
+            audioPlayer.playFile(media.localPath)
+        ) {
+            return
         }
+        if (media?.remoteUrl?.isNotBlank() == true) {
+            audioPlayer.playRemote(media.remoteUrl, fallbackText = detail.word)
+            return
+        }
+        audioPlayer.speak(detail.word)
     }
 
     fun speak() {

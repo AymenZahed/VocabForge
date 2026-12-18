@@ -54,6 +54,46 @@ data class AiEnrichment(
     val notes: String = "",
 )
 
+data class AiFillFieldInput(
+    val partOfSpeech: String = "",
+    val definition: String = "",
+    val translation: String = "",
+    val cefrLevel: String = "",
+    val example: String = "",
+    val register: String = "",
+    val synonyms: String = "",
+    val antonyms: String = "",
+    val collocations: String = "",
+    val wordForms: String = "",
+    val notes: String = "",
+)
+
+data class AiFillAllRequest(
+    val word: String,
+    val phonetic: String = "",
+    val meanings: List<AiFillFieldInput> = emptyList(),
+    val targetLanguage: String = "",
+)
+
+data class AiFillFieldValues(
+    val partOfSpeech: String = "",
+    val definition: String = "",
+    val translation: String = "",
+    val cefrLevel: String = "",
+    val example: String = "",
+    val register: String = "",
+    val synonyms: String = "",
+    val antonyms: String = "",
+    val collocations: String = "",
+    val wordForms: String = "",
+    val notes: String = "",
+)
+
+data class AiFillAllResult(
+    val phonetic: String = "",
+    val meanings: List<AiFillFieldValues> = emptyList(),
+)
+
 /**
  * Optional direct LLM integration for the "Lookup + AI" flow. Works with any
  * OpenAI-compatible /chat/completions endpoint (OpenAI, Groq, OpenRouter,
@@ -98,6 +138,21 @@ class AiEnrichmentService @Inject constructor(
                     throw IOException("AI returned no usable value for this field.")
                 }
             }
+        }
+    }
+
+    suspend fun fillEmptyFields(
+        request: AiFillAllRequest,
+        settings: AppSettings,
+    ): Result<AiFillAllResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val content = requestChat(
+                settings = settings,
+                systemPrompt = FILL_ALL_SYSTEM_PROMPT,
+                userPrompt = buildFillAllPrompt(request),
+                temperature = 0.3,
+            )
+            parseFillAll(request, content)
         }
     }
 
@@ -208,6 +263,98 @@ class AiEnrichmentService @Inject constructor(
         return enrichment
     }
 
+    private fun parseFillAll(request: AiFillAllRequest, content: String): AiFillAllResult {
+        val root = parseJsonObject(content)
+        val word = request.word
+        val phonetic = if (request.phonetic.isBlank()) {
+            cleanFieldValue(AiField.PHONETIC, root.rawField("phonetic"), word)
+        } else {
+            ""
+        }
+        val meaningObjects = (root["meanings"] as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }
+            .orEmpty()
+        val byIndex = meaningObjects.mapNotNull { obj ->
+            val index = (obj["index"] as? JsonPrimitive)
+                ?.contentOrNull
+                ?.toIntOrNull()
+                ?: return@mapNotNull null
+            index to obj
+        }.toMap()
+        val meanings = request.meanings.mapIndexed { index, input ->
+            val obj = byIndex[index] ?: return@mapIndexed AiFillFieldValues()
+            fun value(field: AiField, current: String, vararg keys: String): String {
+                if (current.isNotBlank()) return ""
+                val raw = obj.rawField(*keys)
+                if (raw.isBlank()) return ""
+                return cleanFieldValue(field, raw, word)
+            }
+            AiFillFieldValues(
+                partOfSpeech = value(
+                    AiField.PART_OF_SPEECH,
+                    input.partOfSpeech,
+                    "partOfSpeech",
+                    "part_of_speech",
+                ),
+                definition = value(AiField.DEFINITION, input.definition, "definition"),
+                translation = value(AiField.TRANSLATION, input.translation, "translation"),
+                cefrLevel = value(
+                    AiField.CEFR_LEVEL,
+                    input.cefrLevel,
+                    "cefrLevel",
+                    "cefr_level",
+                ),
+                example = value(AiField.EXAMPLE, input.example, "example"),
+                register = value(AiField.REGISTER, input.register, "register"),
+                synonyms = value(AiField.SYNONYMS, input.synonyms, "synonyms"),
+                antonyms = value(AiField.ANTONYMS, input.antonyms, "antonyms"),
+                collocations = value(
+                    AiField.COLLOCATIONS,
+                    input.collocations,
+                    "collocations",
+                ),
+                wordForms = value(
+                    AiField.WORD_FORMS,
+                    input.wordForms,
+                    "wordForms",
+                    "word_forms",
+                ),
+                notes = value(AiField.NOTES, input.notes, "notes"),
+            )
+        }
+        if (phonetic.isBlank() && meanings.none { it.hasAnyValue() }) {
+            throw IOException("AI returned no usable values for the empty fields.")
+        }
+        return AiFillAllResult(phonetic = phonetic, meanings = meanings)
+    }
+
+    private fun AiFillFieldValues.hasAnyValue(): Boolean =
+        partOfSpeech.isNotBlank() ||
+            definition.isNotBlank() ||
+            translation.isNotBlank() ||
+            cefrLevel.isNotBlank() ||
+            example.isNotBlank() ||
+            register.isNotBlank() ||
+            synonyms.isNotBlank() ||
+            antonyms.isNotBlank() ||
+            collocations.isNotBlank() ||
+            wordForms.isNotBlank() ||
+            notes.isNotBlank()
+
+    private fun JsonObject.rawField(vararg keys: String): String {
+        keys.forEach { key ->
+            val value = when (val element = this[key]) {
+                is JsonPrimitive -> element.contentOrNull.orEmpty()
+                is JsonArray -> element.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    .filter { it.isNotBlank() }
+                    .joinToString(", ")
+                else -> ""
+            }.trim()
+            if (value.isNotBlank()) return value
+        }
+        return ""
+    }
+
     private fun cleanFieldValue(field: AiField, raw: String, word: String): String {
         var text = raw
             .replace(Regex("```.*?```", RegexOption.DOT_MATCHES_ALL), " ")
@@ -293,6 +440,69 @@ class AiEnrichmentService @Inject constructor(
             .distinct()
             .take(limit)
             .joinToString(", ")
+
+    private fun buildFillAllPrompt(request: AiFillAllRequest): String {
+        val language = request.targetLanguage.ifBlank { "the user's native language" }
+        val meanings = request.meanings.mapIndexed { index, meaning ->
+            """
+            Meaning $index:
+              partOfSpeech: ${mark(meaning.partOfSpeech)}
+              definition: ${mark(meaning.definition)}
+              translation: ${mark(meaning.translation)}
+              cefrLevel: ${mark(meaning.cefrLevel)}
+              example: ${mark(meaning.example)}
+              register: ${mark(meaning.register)}
+              synonyms: ${mark(meaning.synonyms)}
+              antonyms: ${mark(meaning.antonyms)}
+              collocations: ${mark(meaning.collocations)}
+              wordForms: ${mark(meaning.wordForms)}
+              notes: ${mark(meaning.notes)}
+            """.trimIndent()
+        }.joinToString("\n\n")
+        return """
+        Fill only the empty fields of this English vocabulary entry.
+
+        Word: "${request.word}"
+        Phonetic: ${mark(request.phonetic)}
+
+        $meanings
+
+        Return one JSON object only:
+        {
+          "phonetic": "/.../ or empty",
+          "meanings": [
+            {
+              "index": 0,
+              "partOfSpeech": "...",
+              "definition": "...",
+              "translation": "...",
+              "cefrLevel": "...",
+              "example": "...",
+              "register": "...",
+              "synonyms": "...",
+              "antonyms": "...",
+              "collocations": "...",
+              "wordForms": "...",
+              "notes": "..."
+            }
+          ]
+        }
+
+        Rules:
+        - Only fill fields marked [EMPTY]. Return "" for [FILLED] fields or when no accurate value exists.
+        - Never overwrite, replace or suggest a different value for a filled field.
+        - Return one object per meaning with the same index.
+        - Use natural, correct, simple English for A2-B2 learners.
+        - British English IPA phonetic transcription between slashes.
+        - Part of speech must be one of: noun, verb, adjective, adverb, preposition, conjunction, pronoun, determiner, exclamation, phrase.
+        - CEFR level must be exactly one of: A1, A2, B1, B2, C1, C2.
+        - Translation must be in $language only and translate this meaning.
+        - Synonyms, antonyms, collocations and word forms must be comma-separated short values.
+        """.trimIndent()
+    }
+
+    private fun mark(value: String): String =
+        if (value.isBlank()) "[EMPTY]" else "$value [FILLED]"
 
     private fun buildFieldPrompt(request: AiFieldRequest): String =
         """
@@ -402,5 +612,9 @@ class AiEnrichmentService @Inject constructor(
             "You fill a single field in an English vocabulary card. Reply with the raw value only: " +
                 "no markdown, no quotes, no labels, no explanation. Use natural, correct English " +
                 "and stay strictly within the selected meaning."
+        const val FILL_ALL_SYSTEM_PROMPT =
+            "You complete only the empty fields of an English vocabulary card. Reply with one JSON " +
+                "object only: no markdown, no commentary. Never change filled fields. Use natural, " +
+                "correct, simple English and keep each meaning distinct."
     }
 }

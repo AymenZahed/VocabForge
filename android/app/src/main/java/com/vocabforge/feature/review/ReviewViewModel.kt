@@ -88,11 +88,16 @@ class ReviewViewModel @Inject constructor(
                 PreferredAccent.TTS -> null
             }
             val media = preferred?.let { type -> card.media.firstOrNull { it.type == type } }
-            when {
-                media?.localPath?.isNotBlank() == true -> audioPlayer.playFile(media.localPath)
-                media?.remoteUrl?.isNotBlank() == true -> audioPlayer.playRemote(media.remoteUrl)
-                else -> audioPlayer.speak(card.word)
+            if (media?.localPath?.isNotBlank() == true &&
+                audioPlayer.playFile(media.localPath)
+            ) {
+                return@launch
             }
+            if (media?.remoteUrl?.isNotBlank() == true) {
+                audioPlayer.playRemote(media.remoteUrl, fallbackText = card.word)
+                return@launch
+            }
+            audioPlayer.speak(card.word)
         }
     }
 

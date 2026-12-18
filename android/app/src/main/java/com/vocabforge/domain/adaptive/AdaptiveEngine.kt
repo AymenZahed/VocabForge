@@ -18,6 +18,22 @@ data class SkillSignal(
 @Singleton
 class AdaptiveEngine @Inject constructor() {
     fun chooseFromSkills(signals: List<SkillSignal>, index: Int = 0): AdaptiveChoice {
+        // A learner who recognises a word but has not practised writing it should spell it.
+        val known = signals.filter {
+            it.skill in setOf(
+                com.vocabforge.domain.model.SkillType.RECOGNITION,
+                com.vocabforge.domain.model.SkillType.RECALL,
+                com.vocabforge.domain.model.SkillType.LISTENING,
+            )
+        }
+        val knownAttempts = known.sumOf { it.attempts }
+        val knownAccuracy = if (knownAttempts == 0) 0.0 else known.sumOf { it.correct }.toDouble() / knownAttempts
+        val spelling = signals.firstOrNull { it.skill == com.vocabforge.domain.model.SkillType.SPELLING }
+        val spellingAccuracy = spelling?.takeIf { it.attempts > 0 }?.let { it.correct.toDouble() / it.attempts }
+        if (knownAttempts >= 2 && knownAccuracy >= 0.75 && (spellingAccuracy == null || spellingAccuracy < 0.75)) {
+            return AdaptiveChoice(ExerciseType.SPELLING, "You recognise this word. Practise writing it.")
+        }
+
         val weak = signals.filter { it.attempts > 0 }
             .minByOrNull { it.correct.toDouble() / it.attempts.toDouble() }
         if (weak == null) {
@@ -31,6 +47,7 @@ class AdaptiveEngine @Inject constructor() {
                 com.vocabforge.domain.model.SkillType.PRONUNCIATION -> ExerciseType.PRONUNCIATION
                 com.vocabforge.domain.model.SkillType.RECALL -> ExerciseType.FILL_BLANK
                 com.vocabforge.domain.model.SkillType.RECOGNITION -> ExerciseType.MULTIPLE_CHOICE
+                com.vocabforge.domain.model.SkillType.SPELLING -> ExerciseType.SPELLING
             }
             accuracy < 0.75 -> when (weak.skill) {
                 com.vocabforge.domain.model.SkillType.LISTENING -> ExerciseType.LISTENING
@@ -38,6 +55,7 @@ class AdaptiveEngine @Inject constructor() {
                 com.vocabforge.domain.model.SkillType.PRONUNCIATION -> ExerciseType.PRONUNCIATION
                 com.vocabforge.domain.model.SkillType.RECALL -> ExerciseType.CONTEXTUAL
                 com.vocabforge.domain.model.SkillType.RECOGNITION -> ExerciseType.WORD_MATCHING
+                com.vocabforge.domain.model.SkillType.SPELLING -> ExerciseType.SPELLING
             }
             else -> choose(weak.attempts, weak.correct, index).type
         }

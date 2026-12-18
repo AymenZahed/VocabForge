@@ -18,6 +18,7 @@ enum class SkillType {
     PRODUCTION,
     LISTENING,
     PRONUNCIATION,
+    SPELLING,
 }
 
 @Serializable
@@ -31,6 +32,7 @@ enum class ExerciseType {
     PRONUNCIATION,
     COLLOCATION,
     CONTEXTUAL,
+    SPELLING,
 }
 
 @Serializable

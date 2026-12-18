@@ -1,5 +1,7 @@
 package com.vocabforge.di
 
+import com.vocabforge.data.remote.BingImageProvider
+import com.vocabforge.data.remote.GoogleImageProvider
 import com.vocabforge.data.remote.ImageProviderCatalog
 import com.vocabforge.data.remote.OpenverseImageProvider
 import com.vocabforge.data.remote.WikimediaCommonsImageProvider
@@ -16,6 +18,8 @@ object ImageSearchModule {
     @Singleton
     fun provideImageProviderCatalog(
         commons: WikimediaCommonsImageProvider,
+        google: GoogleImageProvider,
         openverse: OpenverseImageProvider,
-    ): ImageProviderCatalog = ImageProviderCatalog(listOf(commons, openverse))
+        bing: BingImageProvider,
+    ): ImageProviderCatalog = ImageProviderCatalog(listOf(commons, google, bing, openverse))
 }
