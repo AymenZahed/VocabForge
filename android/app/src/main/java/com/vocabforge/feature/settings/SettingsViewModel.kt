@@ -10,6 +10,7 @@ import com.vocabforge.data.remote.BackendClient
 import com.vocabforge.data.repository.StudyRepository
 import com.vocabforge.data.repository.WordRepository
 import com.vocabforge.domain.model.AddWordResult
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.PreferredAccent
 import com.vocabforge.domain.model.ThemeMode
 import com.vocabforge.notifications.ReminderScheduler
@@ -67,6 +68,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setSchedulerType(value: String) {
         viewModelScope.launch { settingsRepository.setSchedulerType(value) }
+    }
+
+    fun setDictionarySource(value: DictionarySource) {
+        viewModelScope.launch { settingsRepository.setDictionarySource(value) }
     }
 
     fun setNotifyDueCards(value: Boolean) {

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.PreferredAccent
 import com.vocabforge.domain.model.ThemeMode
 import javax.inject.Inject
@@ -37,6 +38,7 @@ data class AppSettings(
     val aiBaseUrl: String = "",
     val aiApiKey: String = "",
     val aiModel: String = "",
+    val dictionarySource: DictionarySource = DictionarySource.CAMBRIDGE,
 ) {
     val aiConfigured: Boolean
         get() = aiBaseUrl.isNotBlank() && aiModel.isNotBlank()
@@ -72,6 +74,9 @@ class SettingsRepository @Inject constructor(
             aiBaseUrl = prefs[Keys.AI_BASE_URL] ?: "",
             aiApiKey = prefs[Keys.AI_API_KEY] ?: "",
             aiModel = prefs[Keys.AI_MODEL] ?: "",
+            dictionarySource = prefs[Keys.DICTIONARY_SOURCE]?.let {
+                runCatching { DictionarySource.valueOf(it) }.getOrNull()
+            } ?: DictionarySource.CAMBRIDGE,
         )
     }
 
@@ -158,6 +163,10 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[Keys.AI_MODEL] = value.trim() }
     }
 
+    suspend fun setDictionarySource(value: DictionarySource) {
+        dataStore.edit { it[Keys.DICTIONARY_SOURCE] = value.name }
+    }
+
     private object Keys {
         val DAILY_GOAL = intPreferencesKey("daily_goal")
         val SESSION_SIZE = intPreferencesKey("session_size")
@@ -180,5 +189,6 @@ class SettingsRepository @Inject constructor(
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
         val AI_API_KEY = stringPreferencesKey("ai_api_key")
         val AI_MODEL = stringPreferencesKey("ai_model")
+        val DICTIONARY_SOURCE = stringPreferencesKey("dictionary_source")
     }
 }

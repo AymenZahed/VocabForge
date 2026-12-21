@@ -1,6 +1,7 @@
 package com.vocabforge.data.remote
 
 import com.vocabforge.domain.model.ContentOrigin
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.NewExampleInput
 import com.vocabforge.domain.model.NewMeaningInput
@@ -30,13 +31,17 @@ import kotlinx.serialization.json.contentOrNull
 class NativeLookupService @Inject constructor(
     private val json: Json,
     private val cambridge: CambridgeProvider,
+    private val oxford: OxfordProvider,
 ) {
-    suspend fun lookup(word: String): Result<BackendLookup> =
+    suspend fun lookup(
+        word: String,
+        source: DictionarySource = DictionarySource.CAMBRIDGE,
+    ): Result<BackendLookup> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val normalized = normalize(word)
                 val warnings = mutableListOf<String>()
-                val lookup = lookupEntry(normalized, warnings)
+                val lookup = lookupEntry(normalized, source, warnings)
                 val input = buildInput(lookup, warnings)
                 BackendLookup(
                     input = input,
@@ -48,26 +53,37 @@ class NativeLookupService @Inject constructor(
 
     private suspend fun lookupEntry(
         word: String,
+        source: DictionarySource,
         warnings: MutableList<String>,
     ): DictionaryLookup {
-        val cambridgeEntry = try {
-            cambridge.lookup(word)
+        val label = when (source) {
+            DictionarySource.CAMBRIDGE -> "Cambridge"
+            DictionarySource.OXFORD -> "Oxford"
+        }
+        val entry = try {
+            when (source) {
+                DictionarySource.CAMBRIDGE -> cambridge.lookup(word)
+                DictionarySource.OXFORD -> oxford.lookup(word)
+            }
         } catch (error: Exception) {
-            warnings += "Cambridge: ${error.message}"
+            warnings += "$label: ${error.message}"
             null
         }
-        if (cambridgeEntry != null) return cambridgeEntry
+        if (entry != null) return entry
 
         val suggestions = try {
-            cambridge.suggest(word)
+            when (source) {
+                DictionarySource.CAMBRIDGE -> cambridge.suggest(word)
+                DictionarySource.OXFORD -> oxford.suggest(word)
+            }
         } catch (error: Exception) {
-            warnings += "Cambridge suggestions: ${error.message}"
+            warnings += "$label suggestions: ${error.message}"
             emptyList()
         }
         if (suggestions.isNotEmpty()) {
             throw DictionarySuggestionsException(word, suggestions, warnings.toList())
         }
-        throw IOException("No dictionary entry found for \"$word\".")
+        throw IOException("No $label dictionary entry found for \"$word\".")
     }
 
     private suspend fun buildInput(

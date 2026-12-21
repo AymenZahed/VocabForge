@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -75,6 +76,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.data.backup.ImportResult
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.PreferredAccent
 import com.vocabforge.domain.model.ThemeMode
 import com.vocabforge.feature.settings.SettingsViewModel
@@ -459,6 +461,24 @@ fun ProfileScreen(
                         text = accent.name,
                         selected = settings.preferredAccent == accent,
                         onClick = { viewModel.setPreferredAccent(accent) },
+                    )
+                }
+            }
+        }
+
+        SectionHeader(title = "Dictionary")
+        SettingsPanel {
+            SettingsChoiceRow(
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                title = "Default dictionary",
+                subtitle = "Used by Dictionary and Lookup + AI in Add word.",
+                value = settings.dictionarySource.displayName,
+            ) {
+                DictionarySource.entries.forEach { source ->
+                    StitchChip(
+                        text = source.displayName,
+                        selected = settings.dictionarySource == source,
+                        onClick = { viewModel.setDictionarySource(source) },
                     )
                 }
             }

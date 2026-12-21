@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.data.local.relation.CollectionRow
 import com.vocabforge.domain.model.CardType
 import com.vocabforge.domain.model.ContentOrigin
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.ExampleContext
 import com.vocabforge.domain.model.NewExampleInput
 import com.vocabforge.domain.model.NewMeaningInput
@@ -133,8 +134,11 @@ fun AddWordScreen(
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val aiFieldLoading by viewModel.aiFieldLoading.collectAsStateWithLifecycle()
     val aiFillAllLoading by viewModel.aiFillAllLoading.collectAsStateWithLifecycle()
+    val defaultDictionarySource by viewModel.defaultDictionarySource.collectAsStateWithLifecycle()
     val aiFieldsEnabled = aiFieldLoading == null && !aiFillAllLoading
 
+    var selectedDictionarySource by remember { mutableStateOf<DictionarySource?>(null) }
+    val dictionarySource = selectedDictionarySource ?: defaultDictionarySource
     var word by remember { mutableStateOf("") }
     var phonetic by remember { mutableStateOf("") }
     var meanings by remember { mutableStateOf(listOf(MeaningForm())) }
@@ -308,7 +312,7 @@ fun AddWordScreen(
     fun performLookup(generateAi: Boolean) {
         if (word.isBlank() || lookingUp) return
         lookupWarnings = emptyList()
-        viewModel.lookup(word, generateAi)
+        viewModel.lookup(word, generateAi, dictionarySource)
     }
 
     fun updateWord(value: String) {
@@ -370,6 +374,25 @@ fun AddWordScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            Text(
+                "Source",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DictionarySource.entries.forEach { source ->
+                StitchChip(
+                    text = source.displayName,
+                    selected = dictionarySource == source,
+                    onClick = { selectedDictionarySource = source },
+                )
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             StitchSecondaryButton(
                 text = "Dictionary",
@@ -385,7 +408,10 @@ fun AddWordScreen(
             )
         }
         Text(
-            "Lookup + AI uses the AI base URL, model and key in Profile. Each field also has an AI fill button.",
+            "${dictionarySource.displayName} dictionary selected" +
+                (if (selectedDictionarySource == null) " (Profile default)" else "") +
+                ". Dictionary and Lookup + AI both use it; change the default in Profile → Dictionary. " +
+                "Lookup + AI also uses the AI endpoint in Profile.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -403,7 +429,7 @@ fun AddWordScreen(
                         selected = false,
                         onClick = {
                             word = suggestion
-                            viewModel.lookup(suggestion, generateAi = false)
+                            viewModel.lookup(suggestion, generateAi = false, source = dictionarySource)
                         },
                     )
                 }

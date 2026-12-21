@@ -2,6 +2,7 @@ package com.vocabforge.data.remote
 
 import com.vocabforge.data.export.AnkiExporter
 import com.vocabforge.domain.model.ContentOrigin
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.ExampleContext
 import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.NewExampleInput
@@ -25,6 +26,7 @@ private data class LookupRequest(
     val word: String,
     @SerialName("generate_ai") val generateAi: Boolean = false,
     @SerialName("include_image") val includeImage: Boolean = false,
+    @SerialName("dictionary_source") val dictionarySource: String = "cambridge",
 )
 
 @Serializable
@@ -208,12 +210,13 @@ class BackendClient @Inject constructor(
         baseUrl: String,
         word: String,
         generateAi: Boolean,
+        source: DictionarySource = DictionarySource.CAMBRIDGE,
     ): Result<BackendLookup> = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank()) {
-            return@withContext nativeLookup.lookup(word)
+            return@withContext nativeLookup.lookup(word, source)
         }
-        lookupRemote(baseUrl, word, generateAi).recoverCatching { remoteError ->
-            val native = nativeLookup.lookup(word)
+        lookupRemote(baseUrl, word, generateAi, source).recoverCatching { remoteError ->
+            val native = nativeLookup.lookup(word, source)
             native.getOrElse { nativeError ->
                 if (nativeError is DictionarySuggestionsException) throw nativeError
                 throw remoteError
@@ -231,7 +234,7 @@ class BackendClient @Inject constructor(
             if (definition.isNotBlank()) {
                 result
             } else {
-                nativeLookup.lookup(word).getOrThrow()
+                nativeLookup.lookup(word, source).getOrThrow()
             }
         }
     }
@@ -240,6 +243,7 @@ class BackendClient @Inject constructor(
         baseUrl: String,
         word: String,
         generateAi: Boolean,
+        source: DictionarySource,
     ): Result<BackendLookup> = withContext(Dispatchers.IO) {
         runCatching {
             val endpoint = baseUrl.trimEnd('/') + "/api/v1/lookup"
@@ -253,7 +257,11 @@ class BackendClient @Inject constructor(
             }
             try {
                 val body = json.encodeToString(
-                    LookupRequest(word = word, generateAi = generateAi),
+                    LookupRequest(
+                        word = word,
+                        generateAi = generateAi,
+                        dictionarySource = source.name.lowercase(),
+                    ),
                 )
                 connection.outputStream.use { it.write(body.toByteArray()) }
                 if (connection.responseCode !in 200..299) {

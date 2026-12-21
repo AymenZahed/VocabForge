@@ -101,3 +101,9 @@ enum class PreferredAccent {
     US,
     TTS,
 }
+
+@Serializable
+enum class DictionarySource(val displayName: String) {
+    CAMBRIDGE("Cambridge"),
+    OXFORD("Oxford"),
+}

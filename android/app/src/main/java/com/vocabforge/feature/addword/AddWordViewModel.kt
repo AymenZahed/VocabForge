@@ -28,6 +28,7 @@ import com.vocabforge.data.repository.CollectionRepository
 import com.vocabforge.data.repository.WordRepository
 import com.vocabforge.domain.model.AddWordResult
 import com.vocabforge.domain.model.ContentOrigin
+import com.vocabforge.domain.model.DictionarySource
 import com.vocabforge.domain.model.NewExampleInput
 import com.vocabforge.domain.model.MediaType
 import com.vocabforge.domain.model.NewMediaInput
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -70,6 +72,14 @@ class AddWordViewModel @Inject constructor(
 ) : ViewModel() {
     val collections: StateFlow<List<CollectionRow>> = collectionRepository.observeCollections()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val defaultDictionarySource: StateFlow<DictionarySource> = settingsRepository.settings
+        .map { it.dictionarySource }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            DictionarySource.CAMBRIDGE,
+        )
 
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving
@@ -152,7 +162,11 @@ class AddWordViewModel @Inject constructor(
         audioPlayer.speak(word)
     }
 
-    fun lookup(word: String, generateAi: Boolean) {
+    fun lookup(
+        word: String,
+        generateAi: Boolean,
+        source: DictionarySource = DictionarySource.CAMBRIDGE,
+    ) {
         if (word.isBlank() || _lookingUp.value) return
         viewModelScope.launch {
             _lookingUp.value = true
@@ -160,7 +174,7 @@ class AddWordViewModel @Inject constructor(
             _message.value = null
             try {
                 val settings = settingsRepository.settings.first()
-                backendClient.lookup(settings.backendUrl, word.trim(), generateAi)
+                backendClient.lookup(settings.backendUrl, word.trim(), generateAi, source)
                     .mapCatching { result ->
                         when {
                             generateAi && settings.aiConfigured -> enrichWithAi(result, settings)
