@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -57,28 +59,35 @@ fun MediaImage(
             runCatching { loadBitmap(context, localPath, remoteUrl, requestedHeight) }.getOrNull()
         }?.also { memoryCache.put(cacheKey, it) }
     }
-    val image = bitmap
-    if (image != null) {
-        Image(
-            bitmap = image,
-            contentDescription = fallbackText,
-            contentScale = ContentScale.Crop,
-            modifier = modifier.fillMaxWidth().height(height).clip(shape),
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(height)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = fallbackText.take(1).uppercase(),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // Fade from the letter tile to the real image instead of popping it in, which
+    // used to make scrolling lists and detail pages feel jumpy.
+    Crossfade(
+        targetState = bitmap,
+        animationSpec = tween(durationMillis = 180),
+        label = "mediaImageFade",
+    ) { image ->
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = fallbackText,
+                contentScale = ContentScale.Crop,
+                modifier = modifier.fillMaxWidth().height(height).clip(shape),
             )
+        } else {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = fallbackText.take(1).uppercase(),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

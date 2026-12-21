@@ -1,5 +1,6 @@
 package com.vocabforge.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -7,11 +8,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import androidx.navigation.NavHostController
 import com.vocabforge.feature.addword.AddWordScreen
 import com.vocabforge.feature.editword.EditWordScreen
 import com.vocabforge.feature.exercise.ExerciseSessionScreen
@@ -23,6 +25,19 @@ import com.vocabforge.feature.profile.ProfileScreen
 import com.vocabforge.feature.progress.ProgressScreen
 import com.vocabforge.feature.review.ReviewScreen
 import com.vocabforge.feature.worddetail.WordDetailScreen
+import com.vocabforge.ui.theme.Motion
+
+/** True when this entry is one of the five tab destinations. */
+private fun NavBackStackEntry.isTopLevelRoute(): Boolean =
+    TopLevelDestination.entries.any { it.route == destination.route }
+
+/**
+ * Tabs sit next to each other in a hierarchy, so switching between them cross-fades
+ * instead of sliding sideways: it is cheaper to draw and reads as instant.
+ * Push/pop to a detail or session screen keeps the horizontal slide.
+ */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.isTopLevelRoute() && targetState.isTopLevelRoute()
 
 @Composable
 fun VocabForgeNavHost(
@@ -34,12 +49,33 @@ fun VocabForgeNavHost(
         startDestination = TopLevelDestination.startRoute,
         modifier = modifier,
         enterTransition = {
-            fadeIn(tween(220)) + slideInHorizontally(tween(280)) { it / 14 }
+            if (isTabSwitch()) {
+                fadeIn(tween(Motion.tab))
+            } else {
+                fadeIn(tween(Motion.standard)) +
+                    slideInHorizontally(tween(Motion.standard)) { it / 12 }
+            }
         },
-        exitTransition = { fadeOut(tween(140)) },
-        popEnterTransition = { fadeIn(tween(220)) },
+        exitTransition = {
+            // The outgoing screen is only a backdrop; keep its exit short so the
+            // incoming screen is usable as soon as possible.
+            fadeOut(tween(Motion.fast))
+        },
+        popEnterTransition = {
+            if (isTabSwitch()) {
+                fadeIn(tween(Motion.tab))
+            } else {
+                fadeIn(tween(Motion.fast)) +
+                    slideInHorizontally(tween(Motion.standard)) { -it / 12 }
+            }
+        },
         popExitTransition = {
-            fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 14 }
+            if (isTabSwitch()) {
+                fadeOut(tween(Motion.tab))
+            } else {
+                fadeOut(tween(Motion.fast)) +
+                    slideOutHorizontally(tween(Motion.standard)) { it / 12 }
+            }
         },
     ) {
         composable(TopLevelDestination.Home.route) {
@@ -86,6 +122,8 @@ fun VocabForgeNavHost(
             AddWordScreen(
                 onBack = { navController.popBackStack() },
                 onSaved = { id ->
+                    // Replace the editor with the new entry instead of animating
+                    // back to the list and then forward again.
                     navController.popBackStack()
                     navController.navigateSingle(AppRoutes.wordDetail(id))
                 },

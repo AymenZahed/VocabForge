@@ -16,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,20 +49,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
-import com.vocabforge.domain.model.ProgressSummary
+import com.vocabforge.domain.model.ProgressOverview
 import com.vocabforge.domain.model.WordSummary
 import com.vocabforge.ui.components.Hairline
 import com.vocabforge.ui.components.IconBadge
@@ -95,11 +94,11 @@ fun HomeScreen(
     val due by viewModel.dueSummary.collectAsStateWithLifecycle()
     val recent by viewModel.recentWords.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val overview by viewModel.overview.collectAsStateWithLifecycle()
 
     val goal = settings.dailyGoal.coerceAtLeast(1)
     val goalProgress = (due.reviewedToday.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
-    val hasWords = summary.totalWords > 0
+    val hasWords = overview.totalWords > 0
     val hasDue = due.due > 0
 
     val primaryAction = when {
@@ -160,7 +159,7 @@ fun HomeScreen(
             goal = goal,
         )
 
-        ProgressStrip(summary = summary)
+        ProgressStrip(overview = overview)
 
         RecentlyAdded(
             words = recent,
@@ -307,10 +306,18 @@ private fun LearningHero(
     }
 }
 
+private val HeroPalette = listOf(
+    BrandDeep,
+    Color(0xFF4A2FA8),
+    Color(0xFF7650E8),
+    Color(0xFF9A7BFF),
+    BrandDeep,
+)
+
 @Composable
 private fun AnimatedHeroBackground() {
     val transition = rememberInfiniteTransition(label = "heroBackground")
-    val phase by transition.animateFloat(
+    val phase = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -320,84 +327,90 @@ private fun AnimatedHeroBackground() {
         label = "heroColorPhase",
     )
 
-    val palette = listOf(
-        BrandDeep,
-        Color(0xFF4A2FA8),
-        Color(0xFF7650E8),
-        Color(0xFF9A7BFF),
-        BrandDeep,
-    )
+    // The animated phase is read inside drawBehind, so a frame only invalidates the
+    // draw pass. Reading it during composition (as the old BoxWithConstraints version
+    // did) recomposed the whole hero subtree every frame for as long as Home was on
+    // screen, which is pure battery and jank while scrolling.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val progress = phase.value
+                val scaled = progress * (HeroPalette.size - 1)
+                val index = scaled.toInt().coerceAtMost(HeroPalette.size - 2)
+                val fraction = scaled - index
+                val startColor = lerp(HeroPalette[index], HeroPalette[index + 1], fraction)
+                val endColor = lerp(
+                    HeroPalette[index + 1],
+                    HeroPalette[(index + 2).coerceAtMost(HeroPalette.lastIndex)],
+                    fraction,
+                )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        val scaled = phase * (palette.size - 1)
-        val index = scaled.toInt().coerceAtMost(palette.size - 2)
-        val fraction = scaled - index
-        val startColor = lerp(palette[index], palette[index + 1], fraction)
-        val endColor = lerp(
-            palette[index + 1],
-            palette[(index + 2).coerceAtMost(palette.lastIndex)],
-            fraction,
-        )
-        val travel = phase
-        val brush = Brush.linearGradient(
-            colors = listOf(startColor, endColor, startColor),
-            start = Offset(-widthPx * 0.5f + widthPx * 1.4f * travel, -heightPx * 0.2f),
-            end = Offset(widthPx * 0.5f + widthPx * 1.4f * travel, heightPx * 1.1f),
-        )
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(startColor, endColor, startColor),
+                        start = Offset(
+                            -size.width * 0.5f + size.width * 1.4f * progress,
+                            -size.height * 0.2f,
+                        ),
+                        end = Offset(
+                            size.width * 0.5f + size.width * 1.4f * progress,
+                            size.height * 1.1f,
+                        ),
+                    ),
+                )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(brush),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = (42 + travel * 22).dp, y = (-92 + travel * 12).dp)
-                .size(200.dp)
-                .background(
-                    Brush.radialGradient(
+                val topGlow = Offset(
+                    size.width - 30f + progress * 22f,
+                    -20f + progress * 12f,
+                )
+                val topGlowRadius = size.width * 0.55f
+                drawCircle(
+                    brush = Brush.radialGradient(
                         colors = listOf(endColor.copy(alpha = 0.5f), Color.Transparent),
+                        center = topGlow,
+                        radius = topGlowRadius,
                     ),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-72 + travel * 18).dp, y = (76 - travel * 14).dp)
-                .size(170.dp)
-                .background(
-                    Brush.radialGradient(
+                    radius = topGlowRadius,
+                    center = topGlow,
+                )
+
+                val bottomGlow = Offset(-40f + progress * 18f, size.height * 0.85f)
+                val bottomGlowRadius = size.width * 0.45f
+                drawCircle(
+                    brush = Brush.radialGradient(
                         colors = listOf(startColor.copy(alpha = 0.38f), Color.Transparent),
+                        center = bottomGlow,
+                        radius = bottomGlowRadius,
                     ),
-                ),
-        )
-    }
+                    radius = bottomGlowRadius,
+                    center = bottomGlow,
+                )
+            },
+    )
 }
 
 @Composable
-private fun ProgressStrip(summary: ProgressSummary) {
+private fun ProgressStrip(overview: ProgressOverview) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         MetricTile(
             icon = Icons.Outlined.School,
-            value = summary.totalWords.toString(),
+            value = overview.totalWords.toString(),
             label = "Words",
             modifier = Modifier.weight(1f),
         )
         MetricTile(
             icon = Icons.Outlined.LocalFireDepartment,
-            value = summary.streakDays.toString(),
+            value = overview.streakDays.toString(),
             label = "Day streak",
             modifier = Modifier.weight(1f),
         )
         MetricTile(
             icon = Icons.AutoMirrored.Outlined.TrendingUp,
-            value = if (summary.totalReviews == 0) "—" else "${summary.accuracyPercent}%",
+            value = if (overview.totalReviews == 0) "—" else "${overview.accuracyPercent}%",
             label = "Accuracy",
             modifier = Modifier.weight(1f),
         )

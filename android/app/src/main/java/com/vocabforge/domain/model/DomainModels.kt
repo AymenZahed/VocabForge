@@ -98,6 +98,17 @@ data class DueSummary(
     val reviewedToday: Int,
 )
 
+/**
+ * The headline numbers only: what Home and Practice need to draw a strip of stats.
+ * Progress keeps the full, chart-sized [ProgressSummary].
+ */
+data class ProgressOverview(
+    val totalWords: Int = 0,
+    val totalReviews: Int = 0,
+    val accuracyPercent: Int = 0,
+    val streakDays: Int = 0,
+)
+
 data class ProgressSummary(
     val totalWords: Int,
     val totalReviews: Int,

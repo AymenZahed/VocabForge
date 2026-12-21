@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -94,6 +97,9 @@ import dev.chrisbanes.haze.hazeSource
 
 private val BarHeight = 56.dp
 private val HeaderGap = 4.dp
+
+/** Height the floating bar claims on screen, including its outer margins. */
+private val BarTotalHeight = BarHeight + 10.dp
 private val NavPurple = Color(0xFF7650E8)
 private val NavPurpleOnDark = Color(0xFFAD91FF)
 
@@ -108,26 +114,87 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val currentDestination = TopLevelDestination.entries
-        .firstOrNull { it.route == currentRoute }
-        ?: TopLevelDestination.Home
-    val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
+    val currentDestination = remember(currentRoute) {
+        TopLevelDestination.entries.firstOrNull { it.route == currentRoute }
+            ?: TopLevelDestination.Home
+    }
+    val showBottomBar = remember(currentRoute) {
+        TopLevelDestination.entries.any { it.route == currentRoute }
+    }
 
     // Content that is blurred behind both bars.
     val hazeState = remember { HazeState() }
 
-    val onAddWord: () -> Unit = { navController.navigateSingle(AppRoutes.ADD_WORD) }
+    val onAddWord: () -> Unit = remember(navController) {
+        { navController.navigateSingle(AppRoutes.ADD_WORD) }
+    }
 
     // Height of the floating header, measured so screens can start below it.
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerHeight = with(LocalDensity.current) { headerHeightPx.toDp() }
 
+    // Both bars float above the content instead of living in the Scaffold slots.
+    // Scaffold slots are re-measured every frame while a bar slides, which would
+    // re-pad (and therefore re-lay-out) the whole nav host mid-transition.
+    val navigationBarInset = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    val bottomBarSpace = if (showBottomBar) navigationBarInset + BarTotalHeight else 0.dp
+
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
-        bottomBar = {
+    ) { innerPadding ->
+        val layoutDirection = LocalLayoutDirection.current
+        val bottomSystemInset = innerPadding.calculateBottomPadding()
+        val topSystemInset = innerPadding.calculateTopPadding()
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(hazeState),
+            ) {
+                CompositionLocalProvider(
+                    LocalBottomBarPadding provides bottomBarSpace,
+                    LocalTopBarPadding provides if (showBottomBar) {
+                        (headerHeight - topSystemInset).coerceAtLeast(0.dp) + HeaderGap
+                    } else {
+                        0.dp
+                    },
+                ) {
+                    VocabForgeNavHost(
+                        navController = navController,
+                        // With the bar visible, screens extend behind it so it reads as glass.
+                        modifier = Modifier.padding(
+                            start = innerPadding.calculateStartPadding(layoutDirection),
+                            top = topSystemInset,
+                            end = innerPadding.calculateEndPadding(layoutDirection),
+                            bottom = if (showBottomBar) 0.dp else bottomSystemInset,
+                        ),
+                    )
+                }
+            }
+
+            // The top bar spans the full width and blurs whatever scrolls beneath it.
             AnimatedVisibility(
                 visible = showBottomBar,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(tween(Motion.standard)) +
+                        slideInVertically(tween(Motion.standard)) { -it },
+                exit = fadeOut(tween(Motion.fast)) +
+                        slideOutVertically(tween(Motion.fast)) { -it },
+            ) {
+                AppTopBar(
+                    hazeState = hazeState,
+                    onAddWord = onAddWord,
+                    onMeasured = { headerHeightPx = it },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showBottomBar,
+                modifier = Modifier.align(Alignment.BottomCenter),
                 enter = fadeIn(tween(Motion.standard)) +
                         slideInVertically(tween(Motion.standard)) { it },
                 exit = fadeOut(tween(Motion.fast)) +
@@ -151,49 +218,6 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
-        },
-    ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
-        val bottomPadding = innerPadding.calculateBottomPadding()
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(hazeState),
-            ) {
-                CompositionLocalProvider(
-                    LocalBottomBarPadding provides if (showBottomBar) bottomPadding else 0.dp,
-                    LocalTopBarPadding provides if (showBottomBar) (headerHeight - innerPadding.calculateTopPadding()).coerceAtLeast(0.dp) + HeaderGap else 0.dp,
-                ) {
-                    VocabForgeNavHost(
-                        navController = navController,
-                        // With the bar visible, screens extend behind it so it reads as glass.
-                        modifier = Modifier.padding(
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            top = innerPadding.calculateTopPadding(),
-                            end = innerPadding.calculateEndPadding(layoutDirection),
-                            bottom = if (showBottomBar) 0.dp else bottomPadding,
-                        ),
-                    )
-                }
-            }
-
-            // The top bar spans the full width and blurs whatever scrolls beneath it.
-            AnimatedVisibility(
-                visible = showBottomBar,
-                modifier = Modifier.align(Alignment.TopCenter),
-                enter = fadeIn(tween(Motion.standard)) +
-                        slideInVertically(tween(Motion.standard)) { -it },
-                exit = fadeOut(tween(Motion.fast)) +
-                        slideOutVertically(tween(Motion.fast)) { -it },
-            ) {
-                AppTopBar(
-                    hazeState = hazeState,
-                    onAddWord = onAddWord,
-                    onMeasured = { headerHeightPx = it },
-                )
-            }
         }
     }
 }
@@ -205,7 +229,7 @@ private fun AppTopBar(
     onAddWord: () -> Unit,
     onMeasured: (Int) -> Unit,
 ) {
-    val frost = frostStyle()
+    val frost = rememberFrostStyle()
     val line = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     Box(
         modifier = Modifier
@@ -227,16 +251,25 @@ private fun AppTopBar(
     }
 }
 
-/** Frosted glass: a strong blur with a light wash of the background color. */
+/**
+ * Frosted glass: a soft blur with a light wash of the background color.
+ *
+ * The style is remembered per theme because HazeStyle is an immutable description
+ * that the blur render pass reads every frame; rebuilding it on each recomposition
+ * (and the extra noise shader, which costs a per-pixel pass) is wasted work.
+ */
 @Composable
-private fun frostStyle(): HazeStyle {
+private fun rememberFrostStyle(): HazeStyle {
     val background = MaterialTheme.colorScheme.background
-    return HazeStyle(
-        backgroundColor = background,
-        tints = listOf(HazeTint(background.copy(alpha = 0.55f))),
-        blurRadius = 24.dp,
-        noiseFactor = 0.08f,
-    )
+    val tint = remember(background) { HazeTint(background.copy(alpha = 0.62f)) }
+    return remember(background, tint) {
+        HazeStyle(
+            backgroundColor = background,
+            tints = listOf(tint),
+            blurRadius = 20.dp,
+            noiseFactor = 0f,
+        )
+    }
 }
 
 @Composable
@@ -245,7 +278,7 @@ private fun FloatingNavigationBar(
     onSelect: (TopLevelDestination) -> Unit,
     hazeState: HazeState,
 ) {
-    val frost = frostStyle()
+    val frost = rememberFrostStyle()
     val haptics = LocalHapticFeedback.current
     val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val accent = if (darkTheme) NavPurpleOnDark else NavPurple
@@ -371,8 +404,8 @@ private fun FloatingNavItem(
         Text(
             text = stringResource(destination.labelRes),
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.5.sp,
-            lineHeight = 13.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
             maxLines = 1,
