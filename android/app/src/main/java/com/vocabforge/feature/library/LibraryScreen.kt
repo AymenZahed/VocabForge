@@ -3,6 +3,8 @@ package com.vocabforge.feature.library
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vocabforge.R
 import com.vocabforge.domain.model.LearningState
+import com.vocabforge.navigation.LocalBottomBarPadding
 import com.vocabforge.navigation.LocalTopBarPadding
 import com.vocabforge.ui.components.EmptyState
 import com.vocabforge.ui.components.ModernTextField
@@ -61,6 +64,8 @@ import com.vocabforge.ui.components.PageHeader
 import com.vocabforge.ui.components.SectionLabel
 import com.vocabforge.ui.components.StitchChip
 import com.vocabforge.ui.components.StitchIconButton
+import com.vocabforge.ui.components.StitchPrimaryButton
+import com.vocabforge.ui.components.StitchSecondaryButton
 import com.vocabforge.ui.components.WordListRow
 import com.vocabforge.ui.theme.Radii
 import com.vocabforge.ui.theme.Space
@@ -169,7 +174,14 @@ fun LibraryScreen(
             Spacer(Modifier.height(Space.sm))
 
             if (words.isEmpty()) {
-                Box(Modifier.padding(horizontal = Space.screen)) {
+                // Empty states now carry the action that resolves them, so a new
+                // user or a dead-end search never needs to hunt for the fix.
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = Space.screen)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Space.md),
+                ) {
                     EmptyState(
                         when {
                             query.isNotBlank() ->
@@ -180,14 +192,40 @@ fun LibraryScreen(
                                 "Your library is empty. Add a word or scan your first definition."
                         },
                     )
+                    when {
+                        query.isNotBlank() -> StitchSecondaryButton(
+                            text = "Clear search",
+                            icon = Icons.Outlined.Close,
+                            onClick = { viewModel.setQuery("") },
+                        )
+                        activeFilters > 0 -> StitchSecondaryButton(
+                            text = "Reset filters",
+                            icon = Icons.Outlined.Tune,
+                            onClick = {
+                                viewModel.setCollection(null)
+                                viewModel.setCefr(null)
+                                viewModel.setState(null)
+                                viewModel.setSort(WordSort.ALPHABETICAL)
+                            },
+                        )
+                        else -> StitchPrimaryButton(
+                            text = "Add your first word",
+                            icon = Icons.Outlined.Add,
+                            onClick = onAddWord,
+                        )
+                    }
+                    Spacer(Modifier.height(Space.xxl + LocalBottomBarPadding.current))
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
+                    // Matches the floating navigation bar measured by the app shell
+                    // instead of the old hard-coded 116.dp, so the last row is never
+                    // hidden behind the bar on smaller or gesture-nav devices.
                     contentPadding = PaddingValues(
                         start = Space.screen,
                         end = Space.screen,
-                        bottom = 116.dp,
+                        bottom = Space.xxl + LocalBottomBarPadding.current,
                     ),
                 ) {
                     itemsIndexed(

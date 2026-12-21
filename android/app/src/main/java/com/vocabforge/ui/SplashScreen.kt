@@ -1,13 +1,19 @@
 package com.vocabforge.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -22,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -121,18 +128,30 @@ fun VocabForgeSplash(modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // A real indeterminate sweep reads as "working" instead of the old
+                // bar parked at 60%.
+                val progress = rememberInfiniteTransition(label = "splashProgress")
+                val swept by progress.animateFloat(
+                    initialValue = 0.28f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "splashProgressValue",
+                )
                 Box(
                     modifier = Modifier
                         .width(160.dp)
                         .height(6.dp)
                         .background(Color.White.copy(alpha = 0.25f), CircleShape),
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .width(96.dp)
+                            .fillMaxWidth(swept)
                             .height(6.dp)
                             .background(Color.White, CircleShape),
-                    ) {}
+                    )
                 }
             }
         }

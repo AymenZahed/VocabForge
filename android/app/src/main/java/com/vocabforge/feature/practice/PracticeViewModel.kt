@@ -22,7 +22,7 @@ class PracticeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DueSummary(0, 0, 0, 0))
 
     /** Number of saved words, or null until it has loaded. */
-    val wordCount: StateFlow<Int?> = progressRepository.summary
-        .map<_, Int?> { it.totalWords }
+    val wordCount: StateFlow<Int?> = progressRepository.wordCount
+        .map<Int, Int?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

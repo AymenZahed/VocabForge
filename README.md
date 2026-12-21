@@ -19,7 +19,7 @@ cd android
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:testDebugUnitTest
 ```
-`sdk.dir` must be set in `android/local.properties`. See `docs/android_app.md` for architecture, features, data model and the optional backend.
+`sdk.dir` must be set in `android/local.properties`. See `docs/android_app.md` for architecture, features, data model and the optional backend, and `docs/performance_ux_review.md` for how navigation speed and the UI were tuned (transition strategy, blur cost, startup, progress aggregation) plus the recommended next steps.
 
 ## Android lookup and optional HTTP backend
 Dictionary lookup, UK/US audio and Wikimedia Commons/Openverse images run directly on the phone (Cambridge

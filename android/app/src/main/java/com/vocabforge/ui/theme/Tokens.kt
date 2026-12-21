@@ -26,7 +26,11 @@ object Radii {
 }
 
 object Motion {
+    /** Exits, cross-fades between tabs and other "get out of the way" motion. */
     const val fast = 150
+    /** Tab switches: a pure cross-fade is the cheapest transition to draw. */
+    const val tab = 170
+    /** Pushes to a detail or session screen. */
     const val standard = 240
     const val deliberate = 360
 }

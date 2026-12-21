@@ -8,7 +8,7 @@ import com.vocabforge.data.repository.ProgressRepository
 import com.vocabforge.data.repository.StudyRepository
 import com.vocabforge.data.repository.WordRepository
 import com.vocabforge.domain.model.DueSummary
-import com.vocabforge.domain.model.ProgressSummary
+import com.vocabforge.domain.model.ProgressOverview
 import com.vocabforge.domain.model.WordSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -35,20 +35,11 @@ class HomeViewModel @Inject constructor(
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
-    val summary: StateFlow<ProgressSummary> = progressRepository.summary
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            ProgressSummary(
-                totalWords = 0,
-                totalReviews = 0,
-                accuracyPercent = 0,
-                streakDays = 0,
-                dueNow = 0,
-                stateCounts = emptyMap(),
-                skillStats = emptyList(),
-                weeklyActivity = emptyList(),
-                difficultWords = emptyList(),
-            ),
-        )
+    /**
+     * Headline stats for the strip under the hero. Uses the light overview flow so
+     * Home does not pay for the charts, forecast and difficult-word queries that
+     * the Progress tab needs.
+     */
+    val overview: StateFlow<ProgressOverview> = progressRepository.overview
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressOverview())
 }
