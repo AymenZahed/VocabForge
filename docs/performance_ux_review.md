@@ -64,8 +64,19 @@ were re-rendered while content scrolled under them. The noise factor adds a
 per-pixel shader pass on top of the blur, and the `HazeStyle` was rebuilt on every
 recomposition.
 
-**Fix:** the style is remembered per background colour, blur is 20 dp and the
-noise pass is off. Visual difference is minimal; per-frame cost is not.
+**Fix (idle):** the style is remembered per background colour, blur is 20 dp, the
+noise pass is off, and the blur input is rendered at 75 % scale
+(`HazeInputScale.Fixed(0.75f)` — roughly 44 % less pixel work, invisible behind a
+tint).
+
+**Fix (scrolling):** Haze's `hazeSource` records the entire screen into a graphics
+layer every frame, and then each bar blurs it again — that is the dominant cost of
+scrolling a long list. A nested-scroll observer in the shell now detects when a
+list is actually moving, and for those frames the bars fall back to Haze's scrim
+path (`blurEnabled = false`), which skips the blur render passes entirely. The
+tint and the rim stay, so the bar still reads as glass; full frost returns 140 ms
+after the scroll settles. Tracking uses a plain `@Volatile` timestamp, so it adds
+no per-frame Compose state churn.
 
 ### 2.4 The splash added a fixed one-second wait and could flash the wrong theme
 
@@ -130,14 +141,38 @@ different insets, so the last word could sit under the floating bar.
 - **Window background** is now the brand surface colour (`#F6F3FF` / `#0C0A14`)
   instead of pure white/black, so the first frame no longer flashes.
 
-### 2.9 Small UX polish
+### 2.9 My Words scrolling
 
-- Images cross-fade from the letter tile (180 ms) instead of popping in; list rows
-  and detail pages feel calmer.
+Flinging the word list was the slowest surface in the app. Three things
+contributed:
+
+1. the backdrop blur described in 2.3,
+2. every row with an image created its own `Crossfade`, which put an
+   `AnimatedContent` (two subtrees) inside each visible row,
+3. `MediaImage` read the whole file into a `ByteArray` before decoding it, even
+   though a row thumbnail is 46 dp.
+
+**Fixes:**
+
+- List thumbnails no longer animate (`MediaImage(animateIn = false)`); larger
+  images still fade in, and that fade is driven from a `graphicsLayer` block so it
+  never recomposes the caller.
+- Local files are decoded straight from the path with `BitmapFactory.decodeFile`
+  and `inSampleSize`, so no multi-megabyte byte array is allocated per row.
+- At most three decodes run at once, so a fast fling cannot queue dozens of
+  decodes and remote fetches.
+- The lazy list declares a `contentType`, letting it reuse row slots while
+  scrolling.
+
+### 2.10 Small UX polish
+
 - Tab labels raised from 10.5 sp to 11 sp (`lineSpacing` 14 sp) — the old size was
   below Material's minimum legible label size.
 - Navigation haptics and the sliding selection pill were kept as-is; they are
   cheap and already give good tap feedback.
+- The Home hero keeps its **original visual design** exactly (travelling gradient
+  plus a 200 dp top-end glow and a 170 dp bottom-start glow). Only the drawing
+  strategy changed: it no longer recomposes the hero every frame.
 
 ---
 
@@ -198,10 +233,12 @@ Then check, in order:
 2. Tab switching — cross-fade, no sideways slide, no visible re-layout of content,
    last row of **My Words** clears the floating bar.
 3. Home → word → back — slide in, slide back, scroll positions preserved.
-4. Scroll Home for 10–15 s with the GPU profiler open — the frame timeline should
-   be flat; previously the hero animation recomposed every frame.
-5. Progress tab — charts and due forecast still show the same numbers as before
+4. Fling **My Words** hard, then flick back up — motion should stay smooth; the
+   bars sharpen to a scrim while moving and re-frost ~140 ms after settling.
+5. Scroll Home for 10–15 s with the GPU profiler open — the frame timeline should
+   be flat, and the hero must look exactly as it did before this branch.
+6. Progress tab — charts and due forecast still show the same numbers as before
    (the aggregation was rewritten, not the meaning).
-6. Rotate the device — no splash replay, no lost filter state.
-7. Switch theme to Dark while the phone is in Light — status/navigation bar icons
+7. Rotate the device — no splash replay, no lost filter state.
+8. Switch theme to Dark while the phone is in Light — status/navigation bar icons
    follow the app theme.

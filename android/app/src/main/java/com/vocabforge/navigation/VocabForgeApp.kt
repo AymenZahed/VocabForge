@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -82,6 +83,7 @@ import com.vocabforge.ui.components.AppHeader
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -89,11 +91,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.vocabforge.ui.theme.Layout
 import com.vocabforge.ui.theme.Motion
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
 
 private val BarHeight = 56.dp
 private val HeaderGap = 4.dp
@@ -141,6 +146,34 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
         .calculateBottomPadding()
     val bottomBarSpace = if (showBottomBar) navigationBarInset + BarTotalHeight else 0.dp
 
+    // The frost is the most expensive thing the shell draws: while content scrolls,
+    // Haze records the whole screen into a graphics layer and blurs it for each bar,
+    // every frame. That is what made long lists feel sluggish. While a list is
+    // actually moving, the bars use Haze's cheap scrim instead, and the blur comes
+    // back as soon as the scroll settles.
+    val scrollTracker = remember { ScrollActivityTracker() }
+    val scrollingState = remember { mutableStateOf(false) }
+    LaunchedEffect(scrollingState.value) {
+        if (!scrollingState.value) return@LaunchedEffect
+        while (true) {
+            delay(ScrollIdleCheckMillis)
+            if (scrollTracker.idleMillis() > ScrollIdleMillis) {
+                scrollingState.value = false
+                return@LaunchedEffect
+            }
+        }
+    }
+    val scrollConnection = remember(scrollTracker, scrollingState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                scrollTracker.mark()
+                if (!scrollingState.value) scrollingState.value = true
+                return Offset.Zero
+            }
+        }
+    }
+    val frosted = !scrollingState.value
+
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
@@ -153,6 +186,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(scrollConnection)
                     .hazeSource(hazeState),
             ) {
                 CompositionLocalProvider(
@@ -187,6 +221,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
             ) {
                 AppTopBar(
                     hazeState = hazeState,
+                    frosted = frosted,
                     onAddWord = onAddWord,
                     onMeasured = { headerHeightPx = it },
                 )
@@ -214,6 +249,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
                     FloatingNavigationBar(
                         selected = currentDestination,
                         hazeState = hazeState,
+                        frosted = frosted,
                         onSelect = { navController.navigateToTopLevel(it) },
                     )
                 }
@@ -226,6 +262,7 @@ fun VocabForgeApp(modifier: Modifier = Modifier) {
 @Composable
 private fun AppTopBar(
     hazeState: HazeState,
+    frosted: Boolean,
     onAddWord: () -> Unit,
     onMeasured: (Int) -> Unit,
 ) {
@@ -235,7 +272,7 @@ private fun AppTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .onSizeChanged { onMeasured(it.height) }
-            .hazeEffect(state = hazeState, style = frost)
+            .frostedGlass(hazeState = hazeState, style = frost, frosted = frosted)
             .drawBehind {
                 drawLine(
                     color = line,
@@ -261,13 +298,16 @@ private fun AppTopBar(
 @Composable
 private fun rememberFrostStyle(): HazeStyle {
     val background = MaterialTheme.colorScheme.background
-    val tint = remember(background) { HazeTint(background.copy(alpha = 0.62f)) }
-    return remember(background, tint) {
+    return remember(background) {
         HazeStyle(
             backgroundColor = background,
-            tints = listOf(tint),
+            tints = listOf(HazeTint(background.copy(alpha = 0.62f))),
             blurRadius = 20.dp,
             noiseFactor = 0f,
+            // Drawn while the blur is suspended for scrolling. Setting it keeps the
+            // bar a light veil instead of the more opaque tint Haze boosts to by
+            // default, so starting a scroll does not visibly darken the bars.
+            fallbackTint = HazeTint(background.copy(alpha = 0.66f)),
         )
     }
 }
@@ -277,6 +317,7 @@ private fun FloatingNavigationBar(
     selected: TopLevelDestination,
     onSelect: (TopLevelDestination) -> Unit,
     hazeState: HazeState,
+    frosted: Boolean,
 ) {
     val frost = rememberFrostStyle()
     val haptics = LocalHapticFeedback.current
@@ -295,7 +336,7 @@ private fun FloatingNavigationBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(BarHeight)
-            .glass(darkTheme, hazeState, frost)
+            .glass(darkTheme, hazeState, frost, frosted)
             .padding(3.dp)
             .selectableGroup(),
     ) {
@@ -343,10 +384,11 @@ private fun Modifier.glass(
     darkTheme: Boolean,
     hazeState: HazeState,
     frost: HazeStyle,
+    frosted: Boolean,
 ): Modifier {
     val rim = if (darkTheme) Color.White else NavPurple
     return clip(CircleShape)
-        .hazeEffect(state = hazeState, style = frost)
+        .frostedGlass(hazeState = hazeState, style = frost, frosted = frosted)
         .border(
             width = 1.5.dp,
             brush = Brush.verticalGradient(
@@ -429,3 +471,40 @@ fun NavHostController.navigateSingle(route: String) {
         launchSingleTop = true
     }
 }
+
+/**
+ * Frosted glass for the bars.
+ *
+ * [blurEnabled] is switched off while the user scrolls: Haze then draws its scrim
+ * path, which skips the blur render pass entirely. The tint and the rim stay, so
+ * the bar keeps reading as glass, and full frost returns when the scroll settles.
+ * [HazeInputScale.Fixed] also renders the idle blur at 75 % of the bar size, which
+ * cuts roughly 44 % of its pixel work with no visible difference behind a tint.
+ */
+@OptIn(ExperimentalHazeApi::class)
+private fun Modifier.frostedGlass(
+    hazeState: HazeState,
+    style: HazeStyle,
+    frosted: Boolean,
+): Modifier = hazeEffect(state = hazeState, style = style) {
+    blurEnabled = frosted
+    inputScale = HazeInputScale.Fixed(0.75f)
+}
+
+/** Records scroll events without touching Compose state, so tracking costs nothing. */
+private class ScrollActivityTracker {
+    @Volatile
+    private var lastEventNanos = 0L
+
+    fun mark() {
+        lastEventNanos = System.nanoTime()
+    }
+
+    fun idleMillis(): Long = (System.nanoTime() - lastEventNanos) / 1_000_000
+}
+
+/** A scroll counts as finished after this much silence. */
+private const val ScrollIdleMillis = 140L
+
+/** How often the idle check runs while a scroll is in progress. */
+private const val ScrollIdleCheckMillis = 80L

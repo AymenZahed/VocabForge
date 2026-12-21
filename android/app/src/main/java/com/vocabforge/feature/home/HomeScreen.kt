@@ -314,6 +314,15 @@ private val HeroPalette = listOf(
     BrandDeep,
 )
 
+/**
+ * Animated violet wash behind the learning hero.
+ *
+ * The visual is the original design: a travelling three-stop gradient plus two
+ * soft radial glows (200.dp at the top end, 170.dp at the bottom start) that drift
+ * with the phase. Only the drawing strategy changed: the phase is read inside
+ * drawBehind, so a frame invalidates the draw pass instead of recomposing the
+ * whole hero every frame.
+ */
 @Composable
 private fun AnimatedHeroBackground() {
     val transition = rememberInfiniteTransition(label = "heroBackground")
@@ -327,22 +336,19 @@ private fun AnimatedHeroBackground() {
         label = "heroColorPhase",
     )
 
-    // The animated phase is read inside drawBehind, so a frame only invalidates the
-    // draw pass. Reading it during composition (as the old BoxWithConstraints version
-    // did) recomposed the whole hero subtree every frame for as long as Home was on
-    // screen, which is pure battery and jank while scrolling.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
                 val progress = phase.value
-                val scaled = progress * (HeroPalette.size - 1)
-                val index = scaled.toInt().coerceAtMost(HeroPalette.size - 2)
+                val palette = HeroPalette
+                val scaled = progress * (palette.size - 1)
+                val index = scaled.toInt().coerceAtMost(palette.size - 2)
                 val fraction = scaled - index
-                val startColor = lerp(HeroPalette[index], HeroPalette[index + 1], fraction)
+                val startColor = lerp(palette[index], palette[index + 1], fraction)
                 val endColor = lerp(
-                    HeroPalette[index + 1],
-                    HeroPalette[(index + 2).coerceAtMost(HeroPalette.lastIndex)],
+                    palette[index + 1],
+                    palette[(index + 2).coerceAtMost(palette.lastIndex)],
                     fraction,
                 )
 
@@ -360,31 +366,39 @@ private fun AnimatedHeroBackground() {
                     ),
                 )
 
-                val topGlow = Offset(
-                    size.width - 30f + progress * 22f,
-                    -20f + progress * 12f,
+                // Top-end glow: a 200.dp circle aligned to the top end and offset by
+                // (42 + travel * 22, -92 + travel * 12) dp.
+                val topRadius = 100.dp.toPx()
+                val topCenter = Offset(
+                    x = size.width + (42.dp + 22.dp * progress).toPx() - topRadius,
+                    y = (-92.dp + 12.dp * progress).toPx() + topRadius,
                 )
-                val topGlowRadius = size.width * 0.55f
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(endColor.copy(alpha = 0.5f), Color.Transparent),
-                        center = topGlow,
-                        radius = topGlowRadius,
+                        center = topCenter,
+                        radius = topRadius,
                     ),
-                    radius = topGlowRadius,
-                    center = topGlow,
+                    radius = topRadius,
+                    center = topCenter,
                 )
 
-                val bottomGlow = Offset(-40f + progress * 18f, size.height * 0.85f)
-                val bottomGlowRadius = size.width * 0.45f
+                // Bottom-start glow: a 170.dp circle aligned to the bottom start and
+                // offset by (-72 + travel * 18, 76 - travel * 14) dp.
+                val bottomRadius = 85.dp.toPx()
+                val bottomCenter = Offset(
+                    x = (-72.dp + 18.dp * progress).toPx() + bottomRadius,
+                    y = size.height - (170.dp - 76.dp).toPx() + bottomRadius -
+                        (14.dp * progress).toPx(),
+                )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(startColor.copy(alpha = 0.38f), Color.Transparent),
-                        center = bottomGlow,
-                        radius = bottomGlowRadius,
+                        center = bottomCenter,
+                        radius = bottomRadius,
                     ),
-                    radius = bottomGlowRadius,
-                    center = bottomGlow,
+                    radius = bottomRadius,
+                    center = bottomCenter,
                 )
             },
     )

@@ -440,6 +440,8 @@ fun WordListRow(
                     fallbackText = word.word,
                     height = 46.dp,
                     shape = Radii.sm,
+                    // Dense list rows: draw the thumbnail as soon as it is decoded.
+                    animateIn = false,
                     modifier = Modifier.size(46.dp),
                 )
             } else {

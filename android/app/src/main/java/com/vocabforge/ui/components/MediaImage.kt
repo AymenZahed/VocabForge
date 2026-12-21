@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +36,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -44,6 +48,12 @@ fun MediaImage(
     modifier: Modifier = Modifier,
     height: Dp = 180.dp,
     shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    /**
+     * Fade the image in once it is decoded. Off for small, dense rows: a fast scroll
+     * can put a dozen of them on screen at once, and an animation per row is exactly
+     * what made the word list feel heavy.
+     */
+    animateIn: Boolean = true,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -56,41 +66,68 @@ fun MediaImage(
     LaunchedEffect(cacheKey) {
         if (bitmap != null || (localPath.isBlank() && remoteUrl.isBlank())) return@LaunchedEffect
         bitmap = withContext(Dispatchers.IO) {
-            runCatching { loadBitmap(context, localPath, remoteUrl, requestedHeight) }.getOrNull()
+            // Keep simultaneous decodes (and remote fetches) small so scrolling never
+            // queues up dozens of them at once.
+            decodeSlots.withPermit {
+                runCatching { loadBitmap(context, localPath, remoteUrl, requestedHeight) }.getOrNull()
+            }
         }?.also { memoryCache.put(cacheKey, it) }
     }
-    // Fade from the letter tile to the real image instead of popping it in, which
-    // used to make scrolling lists and detail pages feel jumpy.
-    Crossfade(
-        targetState = bitmap,
+
+    val image = bitmap
+    if (image == null) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = fallbackText.take(1).uppercase(),
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    val imageModifier = modifier
+        .fillMaxWidth()
+        .height(height)
+        .clip(shape)
+
+    if (!animateIn) {
+        Image(
+            bitmap = image,
+            contentDescription = fallbackText,
+            contentScale = ContentScale.Crop,
+            modifier = imageModifier,
+        )
+        return
+    }
+
+    var fadeTarget by remember(image) { mutableFloatStateOf(0f) }
+    LaunchedEffect(image) { fadeTarget = 1f }
+    val fade = animateFloatAsState(
+        targetValue = fadeTarget,
         animationSpec = tween(durationMillis = 180),
         label = "mediaImageFade",
-    ) { image ->
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = fallbackText,
-                contentScale = ContentScale.Crop,
-                modifier = modifier.fillMaxWidth().height(height).clip(shape),
-            )
-        } else {
-            Box(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .height(height)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = fallbackText.take(1).uppercase(),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+    )
+    Image(
+        bitmap = image,
+        contentDescription = fallbackText,
+        contentScale = ContentScale.Crop,
+        // Read inside the layer block so the fade never recomposes the caller.
+        modifier = imageModifier.graphicsLayer { alpha = fade.value },
+    )
 }
+
+/**
+ * Decodes at a bounded concurrency. A long list can compose many rows in one frame.
+ */
+private val decodeSlots = Semaphore(permits = 3)
 
 private fun loadBitmap(
     context: Context,
@@ -98,12 +135,18 @@ private fun loadBitmap(
     remoteUrl: String,
     requestedHeight: Int,
 ): ImageBitmap? {
-    val bytes = when {
-        localPath.isNotBlank() && File(localPath).exists() -> File(localPath).readBytes()
-        remoteUrl.isNotBlank() -> readRemoteCached(context, remoteUrl)
-        else -> null
-    } ?: return null
-    return decodeSampled(bytes, requestedHeight * 2, requestedHeight)?.asImageBitmap()
+    val target = requestedHeight * 2
+    if (localPath.isNotBlank()) {
+        val file = File(localPath)
+        if (file.isFile) {
+            // Decode straight from the file. Reading a multi-megabyte camera photo
+            // into a ByteArray first was the most expensive part of a list row.
+            return decodeSampledFile(file, target, requestedHeight)?.asImageBitmap()
+        }
+    }
+    if (remoteUrl.isBlank()) return null
+    val bytes = readRemoteCached(context, remoteUrl) ?: return null
+    return decodeSampledBytes(bytes, target, requestedHeight)?.asImageBitmap()
 }
 
 private fun readRemoteCached(context: Context, remoteUrl: String): ByteArray? {
@@ -134,20 +177,35 @@ private fun readRemoteCached(context: Context, remoteUrl: String): ByteArray? {
     }
 }
 
-private fun decodeSampled(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
+private fun decodeSampledFile(file: File, reqWidth: Int, reqHeight: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, reqWidth, reqHeight)
+    }
+    return BitmapFactory.decodeFile(file.path, options)
+}
+
+private fun decodeSampledBytes(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, reqWidth, reqHeight)
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+private fun sampleSize(width: Int, height: Int, reqWidth: Int, reqHeight: Int): Int {
     var sampleSize = 1
-    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+    if (width > 0 && height > 0) {
         while (
-            bounds.outWidth / (sampleSize * 2) >= reqWidth &&
-            bounds.outHeight / (sampleSize * 2) >= reqHeight
+            width / (sampleSize * 2) >= reqWidth &&
+            height / (sampleSize * 2) >= reqHeight
         ) {
             sampleSize *= 2
         }
     }
-    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    return sampleSize
 }
 
 private val memoryCache = object : LruCache<String, ImageBitmap>(

@@ -231,6 +231,9 @@ fun LibraryScreen(
                     itemsIndexed(
                         words,
                         key = { _, word -> "${word.vocabularyId}-${word.meaningId}" },
+                        // Tells the lazy list that every row is interchangeable, so it
+                        // can reuse slot content while scrolling instead of rebuilding.
+                        contentType = { _, _ -> "word" },
                     ) { index, word ->
                         if (index > 0) Hairline()
                         WordListRow(word = word, onClick = { onWordClick(word.vocabularyId) })
