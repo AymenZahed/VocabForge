@@ -23,3 +23,6 @@ android/.kotlin/
 *.jks
 *.keystore
 *.p12
+
+# Generated release outputs
+android/app/release/

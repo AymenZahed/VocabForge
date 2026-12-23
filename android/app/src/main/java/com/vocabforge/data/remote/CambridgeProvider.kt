@@ -24,18 +24,24 @@ class CambridgeProvider @Inject constructor() {
     suspend fun lookup(word: String): DictionaryLookup? = withContext(Dispatchers.IO) {
         val slug = slugify(word)
         var lastError: Exception? = null
+        var runOnFallback: DictionaryLookup? = null
         for (language in DICTIONARY_LANGS) {
             try {
                 val html = fetchPage(
                     entryUrl(language) + encode(slug),
                     allowNotFound = true,
                 ) ?: continue
-                val entry = parseHtml(word, html, language)
-                if (entry != null) return@withContext entry
+                val exact = parsePrimaryHtml(word, html, language)
+                if (exact != null) return@withContext exact
+                if (runOnFallback == null) {
+                    runOnFallback = parseRunOnHtml(word, html, language)
+                }
             } catch (error: Exception) {
                 lastError = error
             }
         }
+        val fallback = runOnFallback
+        if (fallback != null) return@withContext fallback
         if (lastError != null) throw lastError
         null
     }
@@ -95,20 +101,68 @@ class CambridgeProvider @Inject constructor() {
         language: String = LANG,
     ): DictionaryLookup? {
         val document = Jsoup.parse(html)
+        return parsePrimary(word, document, language)
+            ?: parseRunOn(word, document, language)
+    }
+
+    private fun parsePrimaryHtml(
+        word: String,
+        html: String,
+        language: String,
+    ): DictionaryLookup? = parsePrimary(word, Jsoup.parse(html), language)
+
+    private fun parseRunOnHtml(
+        word: String,
+        html: String,
+        language: String,
+    ): DictionaryLookup? = parseRunOn(word, Jsoup.parse(html), language)
+
+    private fun parsePrimary(
+        word: String,
+        document: org.jsoup.nodes.Document,
+        language: String,
+    ): DictionaryLookup? {
         val primaryDictionary = document.selectFirst("div.dictionary[data-id]")
         val blocks = (primaryDictionary ?: document).select(BLOCK_SELECTOR)
         if (blocks.isEmpty()) return null
 
         val target = normalizeHeadword(word)
         val matching = blocks.filter {
-            normalizeHeadword(it.selectFirst(".headword")?.text().orEmpty()) == target
+            normalizeHeadword(primaryHeadword(it)) == target
         }
-        val selected = when {
-            matching.isNotEmpty() -> matching
-            " " in target -> return null
-            else -> blocks
-        }
+        if (matching.isEmpty()) return null
+        return buildLookup(word, matching, language)
+    }
 
+    private fun parseRunOn(
+        word: String,
+        document: org.jsoup.nodes.Document,
+        language: String,
+    ): DictionaryLookup? {
+        val target = normalizeHeadword(word)
+        if (target.isBlank()) return null
+        val primaryDictionary = document.selectFirst("div.dictionary[data-id]")
+        val scope = primaryDictionary ?: document
+        val matching = scope.select("div.runon").filter { runOn ->
+            val title = runOn.selectFirst(".runon-title .w")
+                ?: runOn.selectFirst(".runon-title .dw")
+                ?: runOn.selectFirst(".runon-title")
+            normalizeHeadword(title?.text().orEmpty()) == target
+        }
+        if (matching.isEmpty()) return null
+        return buildLookup(word, matching, language)
+    }
+
+    private fun primaryHeadword(block: Element): String =
+        block.selectFirst(".headword")?.text().orEmpty()
+
+    private fun buildLookup(
+        word: String,
+        blocks: List<Element>,
+        language: String,
+    ): DictionaryLookup? {
+        val selected = blocks.filter { it.selectFirst(".headword") != null || it.hasClass("runon") }
+        if (selected.isEmpty()) return null
         val senses = selected
             .flatMap { parseSenses(it) }
             .distinctBy { it.partOfSpeech to it.definition }
@@ -116,7 +170,9 @@ class CambridgeProvider @Inject constructor() {
 
         return DictionaryLookup(
             word = word,
-            phonetic = selected.firstNotNullOfOrNull { ipa(it).takeIf(String::isNotBlank) }.orEmpty(),
+            phonetic = selected
+                .firstNotNullOfOrNull { ipa(it).takeIf(String::isNotBlank) }
+                .orEmpty(),
             senses = senses,
             audioUkUrl = selected
                 .firstNotNullOfOrNull { audioUrl(it, "uk").takeIf(String::isNotBlank) }
@@ -133,6 +189,7 @@ class CambridgeProvider @Inject constructor() {
     private fun parseSenses(block: Element): List<DictionarySense> =
         block.select("div.def.ddef_d").mapNotNull { definitionNode ->
             if (!owns(block, definitionNode)) return@mapNotNull null
+            if (insideNestedRunOn(block, definitionNode)) return@mapNotNull null
             val definition = clean(definitionNode.text()).trimEnd(':').trim()
             if (definition.isBlank()) return@mapNotNull null
             val parent = definitionNode.parents()
@@ -220,6 +277,9 @@ class CambridgeProvider @Inject constructor() {
         }
         return false
     }
+
+    private fun insideNestedRunOn(block: Element, node: Element): Boolean =
+        node.parents().any { it.hasClass("runon") && it !== block }
 
     private fun ipa(block: Element): String {
         for (selector in listOf("span.uk .pron .ipa", "span.uk .ipa", ".pron .ipa", ".ipa")) {

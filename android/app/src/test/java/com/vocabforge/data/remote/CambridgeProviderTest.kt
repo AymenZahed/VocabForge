@@ -195,7 +195,145 @@ class CambridgeProviderTest {
         assertTrue(entry.senses[1].synonyms.isEmpty())
     }
 
+    @Test
+    fun doesNotUseBaseWordEntryForDerivedWordWithOnlyExample() {
+        assertNull(provider.parseHtml("blissfully", LEARNER_BLISS_HTML))
+    }
+
+    @Test
+    fun excludesRunOnDefinitionsFromPrimaryWordAndParsesMatchingRunOn() {
+        val bliss = provider.parseHtml("bliss", LEARNER_BLISS_HTML)
+
+        assertNotNull(bliss)
+        assertEquals("bliss", bliss!!.word)
+        assertEquals(
+            listOf("complete happiness"),
+            bliss.senses.map { it.definition },
+        )
+        assertEquals(
+            "https://dictionary.cambridge.org/media/learner-english/uk_pron/u/ukb/ukbli/ukbliss001.mp3",
+            bliss.audioUkUrl,
+        )
+
+        val blissful = provider.parseHtml("blissful", LEARNER_BLISS_HTML)
+
+        assertNotNull(blissful)
+        assertEquals("blissful", blissful!!.word)
+        assertEquals("adjective", blissful.senses.single().partOfSpeech)
+        assertEquals("making you feel very happy", blissful.senses.single().definition)
+        assertEquals("a blissful childhood", blissful.senses.single().example)
+        assertEquals("", blissful.audioUkUrl)
+        assertEquals("", blissful.audioUsUrl)
+    }
+
+    @Test
+    fun parsesExactDerivedEntryWhenLearnerPageFallsBackToBaseWord() {
+        val entry = provider.parseHtml("blissfully", ENGLISH_BLISSFULLY_HTML, "english")
+
+        assertNotNull(entry)
+        assertEquals("blissfully", entry!!.word)
+        assertEquals("adverb", entry.senses.first().partOfSpeech)
+        assertEquals(
+            listOf(
+                "without knowing any of the unpleasant facts about something",
+                "in an extremely happy way",
+            ),
+            entry.senses.map { it.definition },
+        )
+        assertEquals(
+            "https://dictionary.cambridge.org/media/english/uk_pron/u/ukb/ukbli/ukbliss003.mp3",
+            entry.audioUkUrl,
+        )
+        assertEquals(
+            "https://dictionary.cambridge.org/media/english/us_pron/u/usb/usbli/usblind007.mp3",
+            entry.audioUsUrl,
+        )
+        assertEquals("Cambridge Dictionary", entry.sourceName)
+        assertEquals("https://dictionary.cambridge.org/dictionary/english/blissfully", entry.sourceUrl)
+    }
+
     private companion object {
+        val LEARNER_BLISS_HTML = """
+            <html><body>
+            <div class="pr entry-body__el">
+              <div class="pos-header dpos-h">
+                <span class="headword hdb"><span class="hw">bliss</span></span>
+                <span class="pos dpos">noun</span>
+                <span class="uk dpron-i">
+                  <audio><source src="/media/learner-english/uk_pron/u/ukb/ukbli/ukbliss001.mp3" type="audio/mpeg"/></audio>
+                  <span class="pron dpron">/<span class="ipa">blɪs</span>/</span>
+                </span>
+                <span class="us dpron-i">
+                  <audio><source src="/media/learner-english/us_pron/b/bli/bliss/bliss.mp3" type="audio/mpeg"/></audio>
+                </span>
+              </div>
+              <div class="pos-body">
+                <div class="sense-body">
+                  <div class="def-block ddef_block">
+                    <div class="def ddef_d">complete happiness:</div>
+                    <div class="def-body"><div class="examp"><span class="eg">My idea of bliss is lying on a sunny beach.</span></div></div>
+                  </div>
+                  <div class="pr runon drunon">
+                    <span class="runon-head">
+                      <h3 class="runon-title"><span class="w dw">blissful</span></h3>
+                      <div class="pos-header"><span class="pos dpos">adjective</span></div>
+                    </span>
+                    <div class="runon-body">
+                      <div class="def-block">
+                        <div class="def ddef_d">making you feel very happy:</div>
+                        <div class="def-body"><div class="examp"><span class="eg">a blissful childhood</span></div></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pr runon drunon">
+                    <span class="runon-head">
+                      <h3 class="runon-title"><span class="w dw">blissfully</span></h3>
+                      <div class="pos-header"><span class="pos dpos">adverb</span></div>
+                    </span>
+                    <div class="runon-body">
+                      <div class="def-block ddef_block-nos">
+                        <div class="def-body"><div class="examp"><span class="eg">She seemed blissfully unaware of the chaos she had caused.</span></div></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            </body></html>
+        """.trimIndent()
+
+        val ENGLISH_BLISSFULLY_HTML = """
+            <html><body>
+            <div class="pr dictionary" data-id="cald4">
+              <div class="pr entry-body__el">
+                <div class="pos-header dpos-h">
+                  <span class="headword hdb"><span class="hw">blissfully</span></span>
+                  <span class="pos dpos">adverb</span>
+                  <span class="uk dpron-i">
+                    <audio><source src="/media/english/uk_pron/u/ukb/ukbli/ukbliss003.mp3" type="audio/mpeg"/></audio>
+                    <span class="pron dpron">/<span class="ipa">ˈblɪs.fə.l.i</span>/</span>
+                  </span>
+                  <span class="us dpron-i">
+                    <audio><source src="/media/english/us_pron/u/usb/usbli/usblind007.mp3" type="audio/mpeg"/></audio>
+                    <span class="pron dpron">/<span class="ipa">ˈblɪs.fə.l.i</span>/</span>
+                  </span>
+                </div>
+                <div class="pos-body">
+                  <div class="sense-body">
+                    <div class="def-block ddef_block">
+                      <div class="def ddef_d">without knowing any of the unpleasant facts about something:</div>
+                      <div class="def-body"><div class="examp"><span class="eg">I was blissfully unaware of the situation.</span></div></div>
+                    </div>
+                    <div class="def-block ddef_block">
+                      <div class="def ddef_d">in an extremely happy way:</div>
+                      <div class="def-body"><div class="examp"><span class="eg">They seemed blissfully happy.</span></div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            </body></html>
+        """.trimIndent()
         val ENGLISH_HTML = """
             <html><body>
             <div class="pr entry-body__el">
